@@ -2,8 +2,8 @@
 
 Trip Sitter enforces **Two-Key Grounding** for specs, codebases, documentation, and quantitative models:
 
-- **Key 1 (Deterministic Gate)**: Resolve `scripts/grounding_check.py` from this Trip Sitter extension's installation directory (or `./scripts/grounding_check.py` when working inside the `trip-sitter` repo itself) and run `python3 <extension-root>/scripts/grounding_check.py --audit-doc <target> --repo-root . --json` before any narrative review. Pass `--ignore-glob` or add a repo-root `.tripsitterignore` to exclude untracked runtime state files.
-- **Key 2 (Five Blind Channels)**: Keep audit lenses orthogonal and read-only (`trip-quant`, `trip-proof`, `trip-docs`, `trip-ops`, `trip-sync`, coordinated by `trip-sitter` in `agents/`). Never perform mental math; verify numbers with Python or exact source quotes. If a channel cannot run in an isolated context, report it as `NOT_RUN` rather than 0 findings.
+- **Key 1 (Deterministic Gate, Router & Slicer)**: Resolve `scripts/grounding_check.py` from this Trip Sitter extension's installation directory (or `./scripts/grounding_check.py` inside `trip-sitter`) and run `python3 <extension-root>/scripts/grounding_check.py --audit-doc <target> --repo-root . --abort-on-key1-fail --plan-channels --emit-slices .tripsitter/slices --json` (plus `--recheck` on Pass 2+) before any narrative review. If Key 1 exits non-zero, stop immediately (`0` LLM tokens, `SKIPPED_KEY1_FAIL`). Pass `--ignore-glob` or add `.tripsitterignore` to exclude untracked runtime state files.
+- **Key 2 (Five Blind Tiered Channels)**: Dispatch only required read-only channels (`trip-docs` & `trip-sync` on fast `flash`/`haiku`; `trip-quant`, `trip-proof`, & `trip-ops` on reasoning `pro`/`sonnet`, coordinated by `trip-sitter` in `agents/`) against their scoped `.tripsitter/slices/slice__<channel>.md` slices. Never perform mental math; verify numbers with Python or exact source quotes. If a required channel fails in an isolated context, report it as `NOT_RUN` rather than 0 findings.
 
 ## Slash Commands & Progressive Skills
 
@@ -12,7 +12,7 @@ Use the bundled slash commands (`commands/*.toml`) or activate the corresponding
 | Command | Skill File | Purpose |
 | :--- | :--- | :--- |
 | `/trip-check` | [skills/trip-check/SKILL.md](skills/trip-check/SKILL.md) | Two-Key hallucination and grounding audit |
-| `/trip-brief` | [skills/trip-brief/SKILL.md](skills/trip-brief/SKILL.md) | Pre-mortem stress test and TRIZ contradiction-solving brief |
+| `/trip-brief` | [skills/trip-brief/SKILL.md](skills/trip-brief/SKILL.md) | Pre-mortem stress test and TRIZ (Theory of Inventive Problem Solving) contradiction-solving brief |
 | `/trip-draft` | [skills/trip-draft/SKILL.md](skills/trip-draft/SKILL.md) | Section-by-section grounded specification drafting |
 | `/trip-resolve` | [skills/trip-resolve/SKILL.md](skills/trip-resolve/SKILL.md) | Patch blockers and seal SHA-256 ledger blocks |
 | `/trip-build` | [skills/trip-build/SKILL.md](skills/trip-build/SKILL.md) | 0%-overlap Git worktree implementation execution |
@@ -21,7 +21,7 @@ Use the bundled slash commands (`commands/*.toml`) or activate the corresponding
 
 ## Grounding, Telemetry & Contributor Rules
 
-1. **Zero Emojis**: Emit uppercase ASCII status tokens only (`GO`, `NO-GO`, `GROUNDED -- TWO-KEY GO`, `DRIFTING -- REVISE`, `HALLUCINATING -- NO-GO`, `BLOCKER`, `MAJOR`, `NIT`, `NOT_RUN`, `IN_SYNC`, `OUT_OF_SYNC`).
+1. **Zero Emojis**: Emit uppercase ASCII status tokens only (`GO`, `NO-GO`, `GROUNDED -- TWO-KEY GO`, `DRIFTING -- REVISE`, `HALLUCINATING -- NO-GO`, `BLOCKER`, `MAJOR`, `NIT`, `NOT_RUN`, `SKIPPED_KEY1_FAIL`, `SKIPPED_ROUTER`, `SKIPPED_CLEAN_CACHE`, `IN_SYNC`, `OUT_OF_SYNC`).
 2. **Standards on Demand**: Load universal standards from `resources/standards/` (`architecture-spec.md`, `quantitative-spec.md`, `implementation-plan.md`, `grounding-ledger.md`) and optional domain packs from `resources/standards/packs/` only when relevant to the target file.
 3. **Optional Telemetry & Eval Streaming**: Telemetry is opt-in with zero hardcoded sheet or webhook IDs. Check `<extension-root>/scripts/telemetry_ledger.py --show-config`; when enabled, log runs with `--append-run` (or benchmark evals with `--append-eval`) using `--environment gemini-cli`. When unlinked, skip cleanly.
-4. **Trip Sitter Contributors Only**: When editing canonical Markdown files inside the `JimKrider/trip-sitter` repository itself, regenerate and verify `gemini-sync/` with `python3 scripts/sync_gemini_bundle.py --build --verify`.
+4. **Trip Sitter Contributors Only**: When editing canonical Markdown files (`GEMINI.md`, `docs/ARCHITECTURE.md`, `agents/*.md`, `skills/*/SKILL.md`, `resources/standards/**/*.md`) inside `JimKrider/trip-sitter`, regenerate and verify `.agents/skills/` and `gemini-sync/` with `python3 scripts/sync_gemini_bundle.py --build --verify`.

@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: skills/trip-resolve/SKILL.md
-source_sha256: fd736cb95528fe04a558f4da06dae8a33096e711163195304f817478a35df584
+source_sha256: 5eb099f46a7e4f24bac97a3188897a0c7b68b33dc9cd0d46aa4423f45055473c
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-resolve/SKILL.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-resolve/SKILL.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [skills/trip-resolve/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-resolve/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-resolve/SKILL.md) | **Source SHA-256**: `fd736cb95528fe04` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [skills/trip-resolve/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-resolve/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-resolve/SKILL.md) | **Source SHA-256**: `5eb099f46a7e4f24` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-resolve
@@ -34,20 +34,24 @@ Run this skill after `/trip-check` to work through findings methodically, update
 2. If a finding uncovered a bug in an upstream validator, schema, or script, patch the upstream code and add a regression test rather than papering over it in prose.
 
 ### Step 3: Re-Run Key 1 & Seal SHA-256 Ledger Block
+Resolve `<plugin-root>` (`../../` relative to this skill; `.` inside `trip-sitter`) and `<target-repo>` (`.` by default):
 1. Re-run deterministic Key 1 verification:
    ```bash
-   python3 scripts/grounding_check.py --audit-doc <TargetFile>
+   python3 <plugin-root>/scripts/grounding_check.py \
+     --audit-doc <TargetFile> --repo-root <target-repo>
    ```
 2. Seal the resolution into the hash-chained ledger:
    ```bash
-   python3 scripts/grounding_check.py --seal-block \
+   python3 <plugin-root>/scripts/grounding_check.py --seal-block \
+     --repo-root <target-repo> \
      --ledger GROUNDING_LEDGER.md \
      --doc <TargetFile> \
      --summary "<concise summary of resolved blockers and permanent guard>"
    ```
 3. Verify the entire chain remains untampered:
    ```bash
-   python3 scripts/grounding_check.py --verify-ledger GROUNDING_LEDGER.md
+   python3 <plugin-root>/scripts/grounding_check.py \
+     --verify-ledger GROUNDING_LEDGER.md --repo-root <target-repo>
    ```
 
 ### Step 4: Handoff

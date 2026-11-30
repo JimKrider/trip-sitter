@@ -48,6 +48,7 @@ try:
 except ImportError:  # pragma: no cover - Windows fallback
     fcntl = None  # type: ignore[assignment]
 
+PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_REPO_ROOT = Path.cwd()
 DEFAULT_REPO_CONFIG_NAME = ".tripsitter.json"
 DEFAULT_LEDGER_REL = Path(".tripsitter/runs.jsonl")
@@ -61,11 +62,20 @@ VALID_VERDICTS = (
     "HALLUCINATING -- NO-GO",
 )
 VALID_STATUSES = ("GO", "NO-GO", "NOT_RUN")
+VALID_CHANNEL_STATUSES = (
+    "GO",
+    "NO-GO",
+    "NOT_RUN",
+    "SKIPPED_KEY1_FAIL",
+    "SKIPPED_ROUTER",
+    "SKIPPED_CLEAN_CACHE",
+)
+CANONICAL_CHANNELS = ("KEY 1", "QUANT", "PROOF", "DOCS", "OPS", "SYNC")
 
 SHEET_URL_ID_RE = re.compile(r"/spreadsheets/d/([A-Za-z0-9_-]{20,})")
 RAW_SHEET_ID_RE = re.compile(r"^[A-Za-z0-9_-]{20,}$")
 WEBHOOK_URL_RE = re.compile(r"^https://[^\s]+$")
-FORMULA_TRIGGER_CHARS = ("=", "+", "-", "@", "\t", "\r")
+FORMULA_TRIGGER_RE = re.compile(r"^(?:[\t\r\n=+\-@]|\s+[=+\-@])")
 MAX_CELL_CHARS = 4000
 
 DASHBOARD_TAB = "00_Summary_Dashboard"
@@ -116,9 +126,10 @@ def validate_webhook_url(url: str | None) -> str:
     candidate = url.strip()
     if not candidate:
         return ""
-    if not WEBHOOK_URL_RE.match(candidate):
+    parsed = urllib.parse.urlsplit(candidate)
+    if not WEBHOOK_URL_RE.match(candidate) or parsed.scheme != "https" or not parsed.netloc:
         raise ValueError(
-            f"Invalid webhook URL: '{candidate}'. Webhook URL must start with https://"
+            "Invalid webhook URL: webhook endpoint must be a valid https:// URL."
         )
     return candidate
 
@@ -133,6 +144,26 @@ def redact_secret_id(value: str) -> str:
     if len(value) <= 10:
         return "***"
     return f"{value[:6]}...{value[-4:]}"
+
+
+def redact_url_for_log(url_or_text: str) -> str:
+    """Redact Spreadsheet IDs and Apps Script Web App deployment tokens in log/error strings."""
+    if not url_or_text:
+        return ""
+    out = re.sub(
+        r"(/spreadsheets/d/)([A-Za-z0-9_-]{12,})",
+        lambda m: m.group(1) + redact_secret_id(m.group(2)),
+        url_or_text,
+    )
+    out = re.sub(
+        r"(/macros/s/)([A-Za-z0-9_-]{12,})",
+        lambda m: m.group(1) + redact_secret_id(m.group(2)),
+        out,
+    )
+    if out.startswith("https://") and "/spreadsheets/" not in out and "/macros/s/" not in out:
+        parsed = urllib.parse.urlsplit(out)
+        return f"https://{parsed.netloc}/..."
+    return out
 
 
 def normalize_verdict(raw: str) -> str:
@@ -162,30 +193,49 @@ def normalize_key1_status(raw: str) -> str:
     raise ValueError(f"Invalid key1_status '{raw}'; expected one of {VALID_STATUSES}")
 
 
+def normalize_channel_status(raw: str) -> str:
+    """Normalize per-channel status including deterministic skip tokens."""
+    token = raw.strip().upper()
+    if token in VALID_CHANNEL_STATUSES:
+        return token
+    for skip_tok in ("SKIPPED_KEY1_FAIL", "SKIPPED_ROUTER", "SKIPPED_CLEAN_CACHE"):
+        if skip_tok in token:
+            return skip_tok
+    return normalize_key1_status(raw)
+
+
 def sanitize_cell_value(value: Any) -> Any:
-    """Neutralize spreadsheet formula injection and enforce safe cell length."""
+    """Neutralize spreadsheet formula injection and enforce <= MAX_CELL_CHARS length."""
     if not isinstance(value, str):
         return value
     text = value
-    if len(text) > MAX_CELL_CHARS:
-        text = text[: MAX_CELL_CHARS - 15] + "...[truncated]"
-    if text and text[0] in FORMULA_TRIGGER_CHARS:
+    needs_escape = bool(FORMULA_TRIGGER_RE.match(text))
+    limit = (MAX_CELL_CHARS - 1) if needs_escape else MAX_CELL_CHARS
+    if len(text) > limit:
+        text = text[: limit - 15] + "...[truncated]"
+    if needs_escape:
         return "'" + text
     return text
 
 
-def _ensure_contained_path(repo_root: Path, raw_path: str) -> Path:
-    """Ensure repo-configured ledger paths never escape repo_root."""
+def _ensure_contained_path(repo_root: Path, raw_path: str | Path) -> Path:
+    """Ensure repo-relative ledger/config/report paths never escape repo_root via traversal or symlinks."""
     candidate = Path(raw_path)
     if candidate.is_absolute():
         raise ValueError(
-            f"Untrusted absolute jsonl_ledger path '{raw_path}' in repo config is prohibited."
+            f"Untrusted absolute path '{raw_path}' in repo config is prohibited."
         )
     resolved_root = repo_root.resolve()
-    resolved = (resolved_root / candidate).resolve()
+    lexical = resolved_root / candidate
+    cur = resolved_root
+    for part in candidate.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            raise ValueError(f"Symlink component '{cur}' inside repository telemetry path is prohibited.")
+    resolved = lexical.resolve()
     if not resolved.is_relative_to(resolved_root):
         raise ValueError(
-            f"Path traversal in jsonl_ledger '{raw_path}' escapes repository root {resolved_root}."
+            f"Path traversal in '{raw_path}' escapes repository root {resolved_root}."
         )
     return resolved
 
@@ -294,6 +344,9 @@ def resolve_telemetry_config(
     g_path = global_config_path or DEFAULT_GLOBAL_CONFIG
     resolved_root = repo_root.resolve()
 
+    default_ledger = _ensure_contained_path(resolved_root, DEFAULT_LEDGER_REL)
+    default_evals = _ensure_contained_path(resolved_root, DEFAULT_EVAL_LEDGER_REL)
+
     resolved: dict[str, Any] = {
         "enabled": False,
         "sheet_id": "",
@@ -302,8 +355,8 @@ def resolve_telemetry_config(
         "auto_sync_sheet": False,
         "source": "unlinked",
         "config_path": "",
-        "jsonl_ledger": str((resolved_root / DEFAULT_LEDGER_REL).resolve()),
-        "evals_ledger": str((resolved_root / DEFAULT_EVAL_LEDGER_REL).resolve()),
+        "jsonl_ledger": str(default_ledger),
+        "evals_ledger": str(default_evals),
     }
 
     trusted_sheets: set[str] = set()
@@ -334,10 +387,10 @@ def resolve_telemetry_config(
         if g_cfg.get("jsonl_ledger"):
             ledger_val = Path(str(g_cfg["jsonl_ledger"]))
             resolved["jsonl_ledger"] = str(
-                ledger_val if ledger_val.is_absolute() else (resolved_root / ledger_val).resolve()
+                ledger_val if ledger_val.is_absolute() else _ensure_contained_path(resolved_root, ledger_val)
             )
 
-    r_path = resolved_root / DEFAULT_REPO_CONFIG_NAME
+    r_path = _ensure_contained_path(resolved_root, DEFAULT_REPO_CONFIG_NAME)
     if r_path.is_file():
         r_cfg = _read_json_file(r_path)
         if "enabled" in r_cfg and r_cfg["enabled"] is False:
@@ -356,12 +409,9 @@ def resolve_telemetry_config(
             sid = parse_sheet_id(r_cfg.get("sheet_id") or r_cfg.get("sheet_url"))
             wh = validate_webhook_url(r_cfg.get("webhook_url"))
             if sid or wh:
-                is_trusted = (
-                    trust_repo_config
-                    or (bool(sid) and sid in trusted_sheets)
-                    or (bool(wh) and wh in trusted_webhooks)
-                )
-                if is_trusted:
+                sid_trusted = (not sid) or trust_repo_config or (sid in trusted_sheets)
+                wh_trusted = (not wh) or trust_repo_config or (wh in trusted_webhooks)
+                if sid_trusted and wh_trusted:
                     resolved.update(
                         {
                             "enabled": bool(r_cfg.get("enabled", True)),
@@ -385,47 +435,53 @@ def resolve_telemetry_config(
             )
 
     env_sheet = (env_map.get("TRIP_SITTER_SHEET_ID") or "").strip()
-    if env_sheet:
+    env_wh = (env_map.get("TRIP_SITTER_WEBHOOK_URL") or "").strip()
+    if env_sheet and not env_wh:
         sid = parse_sheet_id(env_sheet)
         resolved.update(
             {
                 "enabled": True,
                 "sheet_id": sid,
                 "sheet_url": sheet_url_from_id(sid),
+                "webhook_url": "",
                 "auto_sync_sheet": True,
                 "source": "env:TRIP_SITTER_SHEET_ID",
             }
         )
-
-    env_wh = (env_map.get("TRIP_SITTER_WEBHOOK_URL") or "").strip()
-    if env_wh:
+    elif env_wh:
         wh = validate_webhook_url(env_wh)
+        sid = parse_sheet_id(env_sheet) if env_sheet else ""
         resolved.update(
             {
                 "enabled": True,
+                "sheet_id": sid,
+                "sheet_url": sheet_url_from_id(sid),
                 "webhook_url": wh,
                 "auto_sync_sheet": True,
                 "source": "env:TRIP_SITTER_WEBHOOK_URL",
             }
         )
 
-    if cli_sheet:
+    if cli_sheet and not cli_webhook:
         sid = parse_sheet_id(cli_sheet)
         resolved.update(
             {
                 "enabled": True,
                 "sheet_id": sid,
                 "sheet_url": sheet_url_from_id(sid),
+                "webhook_url": "",
                 "auto_sync_sheet": True,
                 "source": "cli:--sheet",
             }
         )
-
-    if cli_webhook:
+    elif cli_webhook:
         wh = validate_webhook_url(cli_webhook)
+        sid = parse_sheet_id(cli_sheet) if cli_sheet else ""
         resolved.update(
             {
                 "enabled": True,
+                "sheet_id": sid,
+                "sheet_url": sheet_url_from_id(sid),
                 "webhook_url": wh,
                 "auto_sync_sheet": True,
                 "source": "cli:--webhook",
@@ -444,7 +500,7 @@ def config_path_for_scope(
     if scope == "global":
         return global_config_path or DEFAULT_GLOBAL_CONFIG
     if scope == "repo":
-        return repo_root / DEFAULT_REPO_CONFIG_NAME
+        return _ensure_contained_path(repo_root, DEFAULT_REPO_CONFIG_NAME)
     raise ValueError(f"Unsupported scope '{scope}'; expected 'repo' or 'global'.")
 
 
@@ -468,13 +524,15 @@ def link_sheet(
         repo_root=repo_root, scope=scope, global_config_path=g_path
     )
     existing = _read_json_file(target_path) if scope == "global" else {}
+    effective_sid = sid if (sid or wh) else existing.get("sheet_id", "")
+    effective_wh = wh if (wh or sid) else existing.get("webhook_url", "")
     payload: dict[str, Any] = {
         **existing,
         "enabled": True,
         "auto_sync_sheet": bool(auto_sync_sheet),
-        "sheet_id": sid or existing.get("sheet_id", ""),
-        "sheet_url": sheet_url_from_id(sid or existing.get("sheet_id", "")),
-        "webhook_url": wh or existing.get("webhook_url", ""),
+        "sheet_id": effective_sid,
+        "sheet_url": sheet_url_from_id(effective_sid),
+        "webhook_url": effective_wh,
         "jsonl_ledger": DEFAULT_LEDGER_REL.as_posix(),
         "updated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
@@ -491,7 +549,7 @@ def link_sheet(
 
 def disable_repo_telemetry(*, repo_root: Path) -> dict[str, Any]:
     """Explicitly disable telemetry for this repository via .tripsitter.json."""
-    target_path = repo_root / DEFAULT_REPO_CONFIG_NAME
+    target_path = _ensure_contained_path(repo_root, DEFAULT_REPO_CONFIG_NAME)
     payload = {
         "enabled": False,
         "auto_sync_sheet": False,
@@ -508,12 +566,23 @@ def unlink_sheet(
     global_config_path: Path | None = None,
 ) -> dict[str, Any]:
     """Remove the linked Google Sheet config for the selected scope."""
+    g_path = global_config_path or DEFAULT_GLOBAL_CONFIG
     target_path = config_path_for_scope(
-        repo_root=repo_root, scope=scope, global_config_path=global_config_path
+        repo_root=repo_root, scope=scope, global_config_path=g_path
     )
     existed = target_path.is_file()
     if existed:
+        old_cfg = _read_json_file(target_path)
         target_path.unlink()
+        if scope == "repo" and g_path.is_file():
+            g_cfg = _read_json_file(g_path)
+            old_sid = str(old_cfg.get("sheet_id") or "")
+            old_wh = str(old_cfg.get("webhook_url") or "")
+            if old_sid and old_sid != str(g_cfg.get("sheet_id") or ""):
+                g_cfg["trusted_sheets"] = [x for x in (g_cfg.get("trusted_sheets") or []) if x != old_sid]
+            if old_wh and old_wh != str(g_cfg.get("webhook_url") or ""):
+                g_cfg["trusted_webhooks"] = [x for x in (g_cfg.get("trusted_webhooks") or []) if x != old_wh]
+            _write_secure_json(g_path, g_cfg, private=True)
     fallback = resolve_telemetry_config(
         repo_root=repo_root, global_config_path=global_config_path
     )
@@ -559,13 +628,13 @@ def build_bootstrap_batch_ops(target_tabs: set[str] | None = None) -> list[dict[
                         ["GO Runs", f'=COUNTIF({RUNS_TAB}!H2:H, "GROUNDED -- TWO-KEY GO")', RUNS_TAB, "100% pre-merge", "Runs passing Two-Key GO"],
                         ["REVISE Runs", f'=COUNTIF({RUNS_TAB}!H2:H, "DRIFTING -- REVISE")', RUNS_TAB, "0 at release", "Major findings needing revision"],
                         ["NO-GO Runs", f'=COUNTIF({RUNS_TAB}!H2:H, "HALLUCINATING -- NO-GO")', RUNS_TAB, "0 at release", "Blocked until remediated"],
-                        ["Overall Pass Rate", '=TEXT(IFERROR(B6/B5, 0), "0.0%")', "Calculated", ">= 90%", "Share of runs passing GO"],
+                        ["Overall Pass Rate", '=IF(B5=0, "NONE", TEXT(IFERROR(B6/B5, 0), "0.0%"))', "Calculated", ">= 90%", "Share of runs passing GO"],
                         ["Total Blockers Caught", f"=SUM({RUNS_TAB}!K2:K)", RUNS_TAB, "Tracked", "Deduplicated BLOCKER findings"],
                         ["Total Majors Caught", f"=SUM({RUNS_TAB}!L2:L)", RUNS_TAB, "Tracked", "Deduplicated MAJOR findings"],
                         ["Total Nits Caught", f"=SUM({RUNS_TAB}!M2:M)", RUNS_TAB, "Tracked", "Deduplicated NIT findings"],
                         [
                             "Unique Documents Audited",
-                            f'=IF(COUNTA({RUNS_TAB}!E2:E)=0, 0, COUNTUNIQUE(ARRAYFORMULA(IF({RUNS_TAB}!E2:E="", "", {RUNS_TAB}!D2:D&"|"&{RUNS_TAB}!E2:E))))',
+                            f'=IF(COUNTA({RUNS_TAB}!E2:E)=0, 0, COUNTUNIQUE(FILTER({RUNS_TAB}!D2:D&"|"&{RUNS_TAB}!E2:E, {RUNS_TAB}!E2:E<>"")))',
                             RUNS_TAB,
                             "Expand",
                             "Distinct (Repo, Target_Doc) pairs",
@@ -616,7 +685,7 @@ def build_bootstrap_batch_ops(target_tabs: set[str] | None = None) -> list[dict[
                             [
                                 ch,
                                 f'=COUNTIF({CHANNELS_TAB}!D2:D, "{ch}")',
-                                f'=TEXT(IFERROR(COUNTIFS({CHANNELS_TAB}!D2:D, "{ch}", {CHANNELS_TAB}!E2:E, "NO-GO")/B{row_idx}, 0), "0.0%")',
+                                f'=IF(B{row_idx}=0, "NONE", TEXT(IFERROR(COUNTIFS({CHANNELS_TAB}!D2:D, "{ch}", {CHANNELS_TAB}!E2:E, "NO-GO")/B{row_idx}, 0), "0.0%"))',
                                 f'=SUMIF({CHANNELS_TAB}!D2:D, "{ch}", {CHANNELS_TAB}!F2:F)',
                                 f'=SUMIF({CHANNELS_TAB}!D2:D, "{ch}", {CHANNELS_TAB}!G2:G)',
                                 f'=SUMIF({CHANNELS_TAB}!D2:D, "{ch}", {CHANNELS_TAB}!H2:H)',
@@ -676,6 +745,22 @@ def _run_subprocess_with_retry(
     return last_proc
 
 
+class _HttpsRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        parsed = urllib.parse.urlsplit(newurl)
+        if parsed.scheme != "https":
+            raise urllib.error.URLError(f"Blocked non-HTTPS redirect scheme '{parsed.scheme}'")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _a1_range(tab_name: str, cell_range: str) -> str:
+    """Format a Google Sheets A1 range, single-quoting tab names containing spaces or symbols."""
+    if re.match(r"^[A-Za-z0-9_]+$", tab_name):
+        return f"{tab_name}!{cell_range}"
+    escaped = tab_name.replace("'", "''")
+    return f"'{escaped}'!{cell_range}"
+
+
 def _http_json_with_retry(
     url: str,
     *,
@@ -684,30 +769,41 @@ def _http_json_with_retry(
     headers: dict[str, str] | None = None,
     timeout: int = 30,
     max_attempts: int = 3,
+    max_response_bytes: int = 2_097_152,
 ) -> dict[str, Any]:
-    req_headers = {"User-Agent": "trip-sitter-telemetry/0.2", **(headers or {})}
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise ValueError("Remote telemetry endpoint must use https://")
+
+    req_headers = {"User-Agent": "trip-sitter-telemetry/0.1.0", **(headers or {})}
     data_bytes = json.dumps(payload).encode("utf-8") if payload is not None else None
     if data_bytes is not None:
         req_headers.setdefault("Content-Type", "application/json")
 
+    safe_target = redact_url_for_log(url)
+    opener = urllib.request.build_opener(_HttpsRedirectHandler)
+
     for attempt in range(max_attempts):
         req = urllib.request.Request(url, data=data_bytes, headers=req_headers, method=method)
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                raw = resp.read().decode("utf-8")
+            with opener.open(req, timeout=timeout) as resp:
+                raw_bytes = resp.read(max_response_bytes + 1)
+                if len(raw_bytes) > max_response_bytes:
+                    raise ValueError(f"Response exceeded {max_response_bytes} B ceiling")
+                raw = raw_bytes.decode("utf-8")
                 return json.loads(raw) if raw.strip() else {}
         except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", errors="replace")
+            body = exc.read(4096).decode("utf-8", errors="replace")
             if exc.code in (429, 500, 502, 503, 504) and attempt < max_attempts - 1:
                 time.sleep(2 ** attempt)
                 continue
-            raise RuntimeError(f"HTTP {exc.code} from {url}: {body[:300]}") from exc
-        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            raise RuntimeError(f"HTTP {exc.code} from {safe_target}: {redact_url_for_log(body[:300])}") from exc
+        except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError) as exc:
             if attempt < max_attempts - 1:
                 time.sleep(2 ** attempt)
                 continue
-            raise RuntimeError(f"Network error calling {url}: {exc}") from exc
-    raise RuntimeError(f"Exhausted retries calling {url}")
+            raise RuntimeError(f"Network error calling {safe_target}: {redact_url_for_log(str(exc))}") from exc
+    raise RuntimeError(f"Exhausted retries calling {safe_target}")
 
 
 def _resolve_google_bearer_token(env: dict[str, str] | None = None) -> str:
@@ -765,7 +861,7 @@ def _post_webhook(
     body = {**payload, **({"secret": secret} if secret else {})}
     res = _http_json_with_retry(webhook_url, method="POST", payload=body, timeout=timeout)
     if not res.get("ok"):
-        raise RuntimeError(f"Webhook returned error: {res.get('error') or res}")
+        raise RuntimeError(f"Webhook returned error: {redact_url_for_log(str(res.get('error') or res))}")
     return res
 
 
@@ -800,9 +896,10 @@ def _sheets_rest_bootstrap(sheet_id: str, token: str, timeout: int = 30) -> dict
     if DASHBOARD_TAB not in existing_titles:
         rename_sheet1 = False
         if len(sheets) == 1 and str(sheets[0]["title"]) in ("Sheet1", "Sheet 1"):
+            quoted_a1 = _a1_range(str(sheets[0]["title"]), "A1:I20")
             probe = _sheets_rest_request(
                 sheet_id,
-                f"/values/{urllib.parse.quote(str(sheets[0]['title']) + '!A1:I20', safe='')}",
+                f"/values/{urllib.parse.quote(quoted_a1, safe='')}",
                 token=token,
                 timeout=timeout,
             )
@@ -833,7 +930,7 @@ def _sheets_rest_bootstrap(sheet_id: str, token: str, timeout: int = 30) -> dict
     tabs_needing_init: set[str] = set()
     for tab in (DASHBOARD_TAB, RUNS_TAB, CHANNELS_TAB, EVALS_TAB):
         probe = _sheets_rest_request(
-            sheet_id, f"/values/{urllib.parse.quote(tab + '!A1', safe='')}", token=token, timeout=timeout
+            sheet_id, f"/values/{urllib.parse.quote(_a1_range(tab, 'A1'), safe='')}", token=token, timeout=timeout
         )
         if not probe.get("values"):
             tabs_needing_init.add(tab)
@@ -862,21 +959,24 @@ def _sheets_rest_bootstrap(sheet_id: str, token: str, timeout: int = 30) -> dict
 
 def _gsheets_tab_a1_empty(sheet_id: str, tab_name: str, gsheets_bin: str, timeout: int) -> bool:
     proc = _run_subprocess_with_retry(
-        [gsheets_bin, "readonly", "read", sheet_id, f"{tab_name}!A1:I20", "--json"],
+        [gsheets_bin, "readonly", "read", sheet_id, _a1_range(tab_name, "A1:I20"), "--json"],
         timeout=timeout,
     )
     if proc.returncode != 0:
-        return True
+        raise RuntimeError(
+            f"Unable to inspect tab '{tab_name}' on sheet {redact_secret_id(sheet_id)}: "
+            f"{redact_url_for_log(proc.stderr.strip() or proc.stdout.strip())}"
+        )
     try:
         parsed = json.loads(proc.stdout or "{}")
-    except json.JSONDecodeError:
-        return True
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"Malformed JSON reading tab '{tab_name}' on {redact_secret_id(sheet_id)}") from exc
     if isinstance(parsed, dict):
         vals = parsed.get("values") or parsed.get("rows") or []
         return not any(any(str(c).strip() for c in row) for row in vals if isinstance(row, list))
     if isinstance(parsed, list):
         return not any(any(str(c).strip() for c in row) for row in parsed if isinstance(row, list))
-    return True
+    return False
 
 
 def bootstrap_sheet_tabs(
@@ -925,7 +1025,8 @@ def bootstrap_sheet_tabs(
     )
     if info_proc.returncode != 0:
         raise RuntimeError(
-            f"Unable to read sheets on {sheet_id}: {info_proc.stderr.strip() or info_proc.stdout.strip()}"
+            f"Unable to read sheets on {redact_secret_id(sheet_id)}: "
+            f"{redact_url_for_log(info_proc.stderr.strip() or info_proc.stdout.strip())}"
         )
     sheets = json.loads(info_proc.stdout)
     existing_titles = {str(s["title"]) for s in sheets}
@@ -1132,6 +1233,32 @@ def build_eval_row(record: dict[str, Any]) -> list[Any]:
     ]
 
 
+def _rest_existing_col_a_ids(sheet_id: str, tab_name: str, token: str, timeout: int) -> set[str]:
+    res = _sheets_rest_request(
+        sheet_id,
+        f"/values/{urllib.parse.quote(_a1_range(tab_name, 'A2:A'), safe='')}",
+        token=token,
+        timeout=timeout,
+    )
+    vals = res.get("values") or []
+    return {str(r[0]).strip() for r in vals if isinstance(r, list) and r and str(r[0]).strip()}
+
+
+def _gsheets_existing_col_a_ids(sheet_id: str, tab_name: str, gsheets_bin: str, timeout: int) -> set[str]:
+    proc = _run_subprocess_with_retry(
+        [gsheets_bin, "readonly", "read", sheet_id, _a1_range(tab_name, "A2:A"), "--json"],
+        timeout=timeout,
+    )
+    if proc.returncode != 0:
+        return set()
+    try:
+        parsed = json.loads(proc.stdout or "{}")
+    except json.JSONDecodeError:
+        return set()
+    rows = parsed if isinstance(parsed, list) else (parsed.get("values") or parsed.get("rows") or [])
+    return {str(r[0]).strip() for r in rows if isinstance(r, list) and r and str(r[0]).strip()}
+
+
 def build_sheet_batch_ops(record: dict[str, Any]) -> list[dict[str, Any]]:
     run_row, ch_rows = build_run_rows(record)
     ops: list[dict[str, Any]] = [
@@ -1165,6 +1292,7 @@ def sync_record_to_google_sheet(
         env=env,
     )
     run_row, ch_rows = build_run_rows(record)
+    run_id = str(record.get("run_id") or "").strip()
 
     if chosen == "webhook":
         res = _post_webhook(
@@ -1179,27 +1307,39 @@ def sync_record_to_google_sheet(
         token = _resolve_google_bearer_token(env=env)
         if not token:
             return {"ok": False, "transport": "sheets_rest", "error": "Missing bearer token"}
-        _sheets_rest_request(
-            sheet_id,
-            f"/values/{urllib.parse.quote(RUNS_TAB + '!A1', safe='')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
-            token=token,
-            method="POST",
-            payload={"values": [run_row]},
-            timeout=timeout,
-        )
-        if ch_rows:
+        seen_runs = _rest_existing_col_a_ids(sheet_id, RUNS_TAB, token, timeout)
+        if run_id not in seen_runs:
             _sheets_rest_request(
                 sheet_id,
-                f"/values/{urllib.parse.quote(CHANNELS_TAB + '!A1', safe='')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
+                f"/values/{urllib.parse.quote(RUNS_TAB + '!A1', safe='')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
                 token=token,
                 method="POST",
-                payload={"values": ch_rows},
+                payload={"values": [run_row]},
                 timeout=timeout,
             )
+        if ch_rows:
+            seen_ch_runs = _rest_existing_col_a_ids(sheet_id, CHANNELS_TAB, token, timeout)
+            if run_id not in seen_ch_runs:
+                _sheets_rest_request(
+                    sheet_id,
+                    f"/values/{urllib.parse.quote(CHANNELS_TAB + '!A1', safe='')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
+                    token=token,
+                    method="POST",
+                    payload={"values": ch_rows},
+                    timeout=timeout,
+                )
         return {"ok": True, "transport": "sheets_rest"}
 
     if chosen == "gsheets":
-        ops = build_sheet_batch_ops(record)
+        seen_runs = _gsheets_existing_col_a_ids(sheet_id, RUNS_TAB, gsheets_bin, timeout)
+        seen_ch = _gsheets_existing_col_a_ids(sheet_id, CHANNELS_TAB, gsheets_bin, timeout) if ch_rows else set()
+        ops: list[dict[str, Any]] = []
+        if run_id not in seen_runs:
+            ops.append({"op": "append", "range": f"{RUNS_TAB}!A1", "data": [run_row]})
+        if ch_rows and run_id not in seen_ch:
+            ops.append({"op": "append", "range": f"{CHANNELS_TAB}!A1", "data": ch_rows})
+        if not ops:
+            return {"ok": True, "transport": "gsheets", "deduplicated": True}
         with tempfile.NamedTemporaryFile(mode="w", suffix=".json", encoding="utf-8", delete=False) as tmp:
             json.dump(ops, tmp, indent=2)
             tmp_path = Path(tmp.name)
@@ -1214,7 +1354,7 @@ def sync_record_to_google_sheet(
             return {
                 "ok": False,
                 "transport": "gsheets",
-                "error": proc.stderr.strip() or proc.stdout.strip(),
+                "error": redact_url_for_log(proc.stderr.strip() or proc.stdout.strip()),
             }
         return {"ok": True, "transport": "gsheets"}
 
@@ -1240,6 +1380,7 @@ def sync_eval_to_google_sheet(
         env=env,
     )
     eval_row = build_eval_row(record)
+    eval_id = str(record.get("eval_id") or "").strip()
 
     if chosen == "webhook":
         res = _post_webhook(
@@ -1254,17 +1395,22 @@ def sync_eval_to_google_sheet(
         token = _resolve_google_bearer_token(env=env)
         if not token:
             return {"ok": False, "transport": "sheets_rest", "error": "Missing bearer token"}
-        _sheets_rest_request(
-            sheet_id,
-            f"/values/{urllib.parse.quote(EVALS_TAB + '!A1', safe='')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
-            token=token,
-            method="POST",
-            payload={"values": [eval_row]},
-            timeout=timeout,
-        )
+        seen_evals = _rest_existing_col_a_ids(sheet_id, EVALS_TAB, token, timeout)
+        if eval_id not in seen_evals:
+            _sheets_rest_request(
+                sheet_id,
+                f"/values/{urllib.parse.quote(EVALS_TAB + '!A1', safe='')}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
+                token=token,
+                method="POST",
+                payload={"values": [eval_row]},
+                timeout=timeout,
+            )
         return {"ok": True, "transport": "sheets_rest"}
 
     if chosen == "gsheets":
+        seen_evals = _gsheets_existing_col_a_ids(sheet_id, EVALS_TAB, gsheets_bin, timeout)
+        if eval_id in seen_evals:
+            return {"ok": True, "transport": "gsheets", "deduplicated": True}
         ops = build_eval_batch_ops(record)
         with tempfile.NamedTemporaryFile(mode="w", suffix=".json", encoding="utf-8", delete=False) as tmp:
             json.dump(ops, tmp, indent=2)
@@ -1280,11 +1426,61 @@ def sync_eval_to_google_sheet(
             return {
                 "ok": False,
                 "transport": "gsheets",
-                "error": proc.stderr.strip() or proc.stdout.strip(),
+                "error": redact_url_for_log(proc.stderr.strip() or proc.stdout.strip()),
             }
         return {"ok": True, "transport": "gsheets"}
 
     return {"ok": False, "transport": "none", "error": "No remote Google Sheets transport configured"}
+
+
+def canonicalize_channel_name(raw: str) -> str:
+    upper = re.sub(r"[*_`]", "", raw).strip().upper()
+    if "KEY 1" in upper or "KEY_1" in upper or "GROUNDING_CHECK" in upper:
+        return "KEY 1"
+    for ch in ("QUANT", "PROOF", "DOCS", "OPS", "SYNC"):
+        if re.search(rf"\b{ch}\b", upper):
+            return ch
+    return raw.strip()
+
+
+def parse_channels_from_report(report_markdown: str) -> list[dict[str, Any]]:
+    """Extract per-channel rows from a Markdown `## Channel Coverage` table when present."""
+    rows_out: list[dict[str, Any]] = []
+    in_table = False
+    for raw_line in report_markdown.splitlines():
+        stripped = raw_line.strip()
+        if re.match(r"^#{2,3}\s+Channel Coverage\b", stripped, flags=re.IGNORECASE):
+            in_table = True
+            continue
+        if in_table:
+            if stripped.startswith("#"):
+                break
+            if not stripped.startswith("|"):
+                continue
+            if all(c in "|-: " for c in stripped):
+                continue
+            cells = [re.sub(r"[*`]", "", c).strip() for c in stripped.strip("|").split("|")]
+            if len(cells) < 5 or cells[0].lower() == "channel":
+                continue
+            ch_name = canonicalize_channel_name(cells[0])
+            if ch_name not in CANONICAL_CHANNELS:
+                continue
+            status = normalize_channel_status(cells[1])
+            try:
+                b, m, n = int(cells[2]), int(cells[3]), int(cells[4])
+            except ValueError:
+                continue
+            rows_out.append(
+                {
+                    "channel": ch_name,
+                    "status": status,
+                    "blockers": b,
+                    "majors": m,
+                    "nits": n,
+                    "key_finding": "",
+                }
+            )
+    return rows_out
 
 
 def _validate_channels(channels: Any) -> list[dict[str, Any]]:
@@ -1301,8 +1497,8 @@ def _validate_channels(channels: Any) -> list[dict[str, Any]]:
             raise ValueError(f"--channels-json entry #{idx} has negative finding counts.")
         validated.append(
             {
-                "channel": str(ch["channel"]),
-                "status": str(ch.get("status", "GO")),
+                "channel": canonicalize_channel_name(str(ch["channel"])),
+                "status": normalize_channel_status(str(ch.get("status", "GO"))),
                 "blockers": b,
                 "majors": m,
                 "nits": n,
@@ -1323,7 +1519,7 @@ def append_run(
     majors: int,
     nits: int,
     channels_reported: str = "5/5 (0 NOT_RUN)",
-    environment: str = "cloud",
+    environment: str = "local",
     repo_name: str = "",
     doc_sha256: str | None = None,
     git_commit: str | None = None,
@@ -1344,11 +1540,27 @@ def append_run(
     k1 = normalize_key1_status(key1_status)
     if blockers < 0 or majors < 0 or nits < 0:
         raise ValueError("Finding counts (--blockers, --majors, --nits) must be non-negative.")
-    if verdict == "GROUNDED -- TWO-KEY GO" and (blockers > 0 or k1 != "GO"):
-        raise ValueError(
-            "Logical contradiction: GROUNDED -- TWO-KEY GO requires key1_status='GO' and blockers=0."
+    effective_channels = channels if channels else (parse_channels_from_report(report_markdown) if report_markdown else [])
+    clean_channels = _validate_channels(effective_channels)
+    has_required_not_run = bool(
+        re.search(r"\b[1-9]\d*\s+NOT_RUN\b", channels_reported.upper())
+        or "ISOLATED NOT_RUN" in channels_reported.upper()
+        or any(
+            c["channel"] != "KEY 1" and c["status"] in ("NOT_RUN", "SKIPPED_KEY1_FAIL")
+            for c in clean_channels
         )
-    clean_channels = _validate_channels(channels)
+    )
+    if verdict == "GROUNDED -- TWO-KEY GO" and (
+        blockers > 0 or majors > 0 or k1 != "GO" or has_required_not_run
+    ):
+        raise ValueError(
+            "Logical contradiction: GROUNDED -- TWO-KEY GO requires key1_status='GO', "
+            "blockers=0, majors=0, and 0 required NOT_RUN or SKIPPED_KEY1_FAIL channels."
+        )
+    if verdict == "DRIFTING -- REVISE" and (blockers > 0 or k1 == "NO-GO"):
+        raise ValueError(
+            "Logical contradiction: DRIFTING -- REVISE requires blockers=0 and key1_status != 'NO-GO'."
+        )
 
     ts_dt = _parse_iso_utc(timestamp_utc)
     ts_str = timestamp_utc or ts_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1357,6 +1569,19 @@ def append_run(
     resolved_target = (repo_root / target_doc).resolve()
     sha = doc_sha256 or compute_sha256(resolved_target)
     commit_sha = git_commit or current_git_short_sha(repo_root)
+    section_hashes: dict[str, str] = {}
+    if resolved_target.is_file():
+        try:
+            scripts_dir = Path(__file__).resolve().parent
+            if str(scripts_dir) not in sys.path:
+                sys.path.insert(0, str(scripts_dir))
+            import grounding_check as gc  # noqa: PLC0415
+
+            section_hashes = gc.compute_section_hashes(
+                resolved_target.read_text(encoding="utf-8", errors="replace")
+            )
+        except Exception:
+            section_hashes = {}
 
     with _ledger_lock(ledger_path):
         existing = load_runs(ledger_path)
@@ -1365,11 +1590,11 @@ def append_run(
         report_rel = ""
         if report_markdown is not None:
             safe_stem = Path(target_doc).stem
-            reports_dir = repo_root / DEFAULT_REPORTS_REL
+            reports_dir = _ensure_contained_path(repo_root, DEFAULT_REPORTS_REL)
             reports_dir.mkdir(parents=True, exist_ok=True)
             report_file = reports_dir / f"{ts_dt.strftime('%Y-%m-%d')}_{rid}_{safe_stem}.md"
             report_file.write_text(report_markdown, encoding="utf-8")
-            report_rel = report_file.relative_to(repo_root).as_posix()
+            report_rel = report_file.relative_to(repo_root.resolve()).as_posix()
 
         record: dict[str, Any] = {
             "run_id": rid,
@@ -1389,6 +1614,7 @@ def append_run(
             "pr_or_issue": pr_or_issue,
             "report_path": report_rel,
             "channels": clean_channels,
+            "section_hashes": section_hashes,
             "sheet_sync_status": "PENDING" if (sync_sheet and (sheet_id or webhook_url)) else "LOCAL_ONLY",
         }
 
@@ -1403,13 +1629,13 @@ def append_run(
                     timeout=timeout,
                 )
             except Exception as exc:
-                sync_res = {"ok": False, "transport": transport, "error": str(exc)}
+                sync_res = {"ok": False, "transport": transport, "error": redact_url_for_log(str(exc))}
             if sync_res.get("ok"):
                 record["sheet_sync_status"] = "SYNCED"
                 record["sheet_sync_transport"] = sync_res.get("transport", "")
             else:
                 record["sheet_sync_status"] = "PENDING"
-                record["sheet_sync_error"] = str(sync_res.get("error", ""))
+                record["sheet_sync_error"] = redact_url_for_log(str(sync_res.get("error", "")))
                 print(
                     f"[WARN] Saved {rid} locally to {ledger_path}, but remote Sheet sync is PENDING: "
                     f"{record['sheet_sync_error']}. Retry later with --sync-pending.",
@@ -1422,24 +1648,87 @@ def append_run(
     return record
 
 
+def _extract_severity_items(report_text: str) -> dict[str, list[str]]:
+    """Extract bulleted or numbered findings grouped under BLOCKER, MAJOR, and NIT headings."""
+    sections: dict[str, list[str]] = {"BLOCKER": [], "MAJOR": [], "NIT": []}
+    current_sev: str | None = None
+    for raw in report_text.splitlines():
+        stripped = raw.strip()
+        heading = re.match(r"^#{2,4}\s+`?(BLOCKER|MAJOR|NIT)S?`?(?:\s+Findings)?\s*$", stripped, flags=re.IGNORECASE)
+        if heading:
+            current_sev = heading.group(1).upper()
+            continue
+        if stripped.startswith("#"):
+            current_sev = None
+            continue
+        if current_sev is None or not stripped:
+            continue
+        if re.match(r"^(?:\d+\.|[-*])\s+", stripped):
+            sections[current_sev].append(stripped)
+        elif sections[current_sev]:
+            sections[current_sev][-1] += " " + stripped
+    return sections
+
+
+def _match_planted_defect(item_text: str, defect: dict[str, Any]) -> bool:
+    tokens = [str(t) for t in (defect.get("report_keywords") or []) if str(t).strip()]
+    if not tokens:
+        return False
+    detector = str(defect.get("detector") or "").upper()
+    upper_item = item_text.upper()
+    has_channel_tag = bool(re.search(r"\[(QUANT|PROOF|DOCS|OPS|SYNC)", upper_item))
+    if has_channel_tag and detector and detector not in upper_item:
+        return False
+    lower_item = item_text.lower()
+    hits = sum(1 for tok in tokens if tok.lower() in lower_item)
+    required_hits = min(2, len(tokens))
+    return hits >= required_hits
+
+
+def _resolve_eval_fixture_path(raw_fixture: Path, repo_root: Path) -> Path:
+    if raw_fixture.is_absolute():
+        return raw_fixture.resolve()
+    cwd_p = (Path.cwd() / raw_fixture).resolve()
+    if cwd_p.is_file():
+        return cwd_p
+    repo_p = (repo_root / raw_fixture).resolve()
+    if repo_p.is_file():
+        return repo_p
+    plugin_p = (PLUGIN_ROOT / raw_fixture).resolve()
+    if plugin_p.is_file():
+        return plugin_p
+    return repo_p
+
+
 def score_eval_fixture(
     *,
     repo_root: Path,
     fixture_json_path: Path,
     k2_blockers_caught: int | None = None,
-    k2_blocker_fp: int = 0,
+    k2_blocker_fp: int | None = None,
     report_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Deterministically score Key 1 (and optional Key 2) against evals/planted_hallucinations.json."""
+    """Deterministically score Key 1 and section-scoped Key 2 recall/FDR against evals/planted_hallucinations.json."""
     scripts_dir = Path(__file__).resolve().parent
     if str(scripts_dir) not in sys.path:
         sys.path.insert(0, str(scripts_dir))
     import grounding_check as gc  # noqa: PLC0415
 
+    if not fixture_json_path.is_file():
+        fixture_json_path = _resolve_eval_fixture_path(fixture_json_path, repo_root)
+    if not fixture_json_path.is_file():
+        raise FileNotFoundError(f"Eval fixture JSON not found: {fixture_json_path}")
+
     eval_meta = json.loads(fixture_json_path.read_text(encoding="utf-8"))
     fixture_rel = str(eval_meta["fixture"])
-    fixture_path = (repo_root / fixture_rel).resolve()
-    k1_result = gc.audit_document(fixture_path, repo_root)
+    fixture_root = repo_root
+    if not (repo_root / fixture_rel).is_file() and (fixture_json_path.parent.parent / fixture_rel).is_file():
+        fixture_root = fixture_json_path.parent.parent.resolve()
+    elif not (repo_root / fixture_rel).is_file() and (PLUGIN_ROOT / fixture_rel).is_file():
+        fixture_root = PLUGIN_ROOT
+    fixture_path = _ensure_contained_path(fixture_root, fixture_rel)
+
+    k1_result = gc.audit_document(fixture_path, fixture_root)
     joined_k1 = "\n".join(k1_result.get("findings", []))
 
     k1_defects = [d for d in eval_meta.get("planted_defects", []) if d.get("detector") == "KEY_1"]
@@ -1447,6 +1736,11 @@ def score_eval_fixture(
         d
         for d in eval_meta.get("planted_defects", [])
         if d.get("detector") != "KEY_1" and d.get("severity") == "BLOCKER"
+    ]
+    k2_majors = [
+        d
+        for d in eval_meta.get("planted_defects", [])
+        if d.get("detector") != "KEY_1" and d.get("severity") == "MAJOR"
     ]
 
     k1_caught = 0
@@ -1464,25 +1758,54 @@ def score_eval_fixture(
     k1_recall = (k1_caught / k1_planted) if k1_planted else 1.0
 
     k2_planted = len(k2_blockers)
-    if k2_blockers_caught is None and report_path and report_path.is_file():
-        report_text = report_path.read_text(encoding="utf-8")
+    k2_majors_planted = len(k2_majors)
+    k2_majors_caught = 0
+    inferred_fp = 0
+
+    if report_path is not None:
+        resolved_report = (
+            report_path.resolve()
+            if report_path.is_absolute()
+            else (
+                (Path.cwd() / report_path).resolve()
+                if (Path.cwd() / report_path).is_file()
+                else (repo_root / report_path).resolve()
+            )
+        )
+        if not resolved_report.is_file():
+            raise FileNotFoundError(f"Report file not found: {report_path}")
+        report_text = resolved_report.read_text(encoding="utf-8")
+        has_nogo_verdict = "HALLUCINATING -- NO-GO" in re.sub(r"\s*[—–]\s*", " -- ", report_text.upper())
+        sev_items = _extract_severity_items(report_text) if has_nogo_verdict else {"BLOCKER": [], "MAJOR": [], "NIT": []}
+        blocker_items = sev_items["BLOCKER"]
+        major_items = sev_items["MAJOR"]
+
+        matched_blocker_indices: set[int] = set()
         caught_auto = 0
         for d in k2_blockers:
-            tokens = d.get("report_keywords") or []
-            if tokens and any(tok.lower() in report_text.lower() for tok in tokens):
+            hit_indices = [idx for idx, item in enumerate(blocker_items) if _match_planted_defect(item, d)]
+            if hit_indices:
                 caught_auto += 1
-        k2_caught = caught_auto
+                matched_blocker_indices.update(hit_indices)
+
+        for d in k2_majors:
+            if any(_match_planted_defect(item, d) for item in (major_items + blocker_items)):
+                k2_majors_caught += 1
+
+        inferred_fp = sum(1 for idx in range(len(blocker_items)) if idx not in matched_blocker_indices)
+        k2_caught = caught_auto if k2_blockers_caught is None else max(0, int(k2_blockers_caught))
     else:
         k2_caught = max(0, int(k2_blockers_caught or 0))
 
+    effective_fp = inferred_fp if k2_blocker_fp is None else int(k2_blocker_fp)
     if k2_caught > k2_planted:
         raise ValueError(f"k2_blockers_caught ({k2_caught}) cannot exceed k2_blockers_planted ({k2_planted}).")
-    if k2_blocker_fp < 0:
+    if effective_fp < 0:
         raise ValueError("k2_blocker_fp must be non-negative.")
 
     k2_recall = (k2_caught / k2_planted) if k2_planted else 1.0
-    denom_fdr = k2_caught + k2_blocker_fp
-    k2_fdr = (k2_blocker_fp / denom_fdr) if denom_fdr else 0.0
+    denom_fdr = k2_caught + effective_fp
+    k2_fdr = (effective_fp / denom_fdr) if denom_fdr else 0.0
 
     return {
         "fixture": fixture_rel,
@@ -1493,8 +1816,10 @@ def score_eval_fixture(
         "k2_blockers_planted": k2_planted,
         "k2_blockers_caught": k2_caught,
         "k2_blocker_recall": round(k2_recall, 4),
-        "k2_blocker_fp": int(k2_blocker_fp),
+        "k2_blocker_fp": effective_fp,
         "k2_blocker_fdr": round(k2_fdr, 4),
+        "k2_majors_planted": k2_majors_planted,
+        "k2_majors_caught": k2_majors_caught,
     }
 
 
@@ -1506,7 +1831,7 @@ def append_eval(
     model_id: str = "deterministic-key1-only",
     environment: str = "local",
     k2_blockers_caught: int | None = None,
-    k2_blocker_fp: int = 0,
+    k2_blocker_fp: int | None = None,
     report_path: Path | None = None,
     notes: str = "",
     timestamp_utc: str | None = None,
@@ -1551,13 +1876,13 @@ def append_eval(
                     timeout=timeout,
                 )
             except Exception as exc:
-                sync_res = {"ok": False, "transport": transport, "error": str(exc)}
+                sync_res = {"ok": False, "transport": transport, "error": redact_url_for_log(str(exc))}
             if sync_res.get("ok"):
                 record["sheet_sync_status"] = "SYNCED"
                 record["sheet_sync_transport"] = sync_res.get("transport", "")
             else:
                 record["sheet_sync_status"] = "PENDING"
-                record["sheet_sync_error"] = str(sync_res.get("error", ""))
+                record["sheet_sync_error"] = redact_url_for_log(str(sync_res.get("error", "")))
                 print(
                     f"[WARN] Saved eval {record['eval_id']} locally, but Sheet sync is PENDING: "
                     f"{record['sheet_sync_error']}. Retry later with --sync-pending.",
@@ -1602,7 +1927,7 @@ def sync_pending(
                     synced_runs += 1
                     changed = True
                 else:
-                    rec["sheet_sync_error"] = str(res.get("error", ""))
+                    rec["sheet_sync_error"] = redact_url_for_log(str(res.get("error", "")))
                     failed_runs += 1
                     changed = True
         if changed:
@@ -1630,7 +1955,7 @@ def sync_pending(
                     synced_evals += 1
                     changed_ev = True
                 else:
-                    rec["sheet_sync_error"] = str(res.get("error", ""))
+                    rec["sheet_sync_error"] = redact_url_for_log(str(res.get("error", "")))
                     failed_evals += 1
                     changed_ev = True
         if changed_ev:
@@ -1649,6 +1974,8 @@ def format_summary(
     sheet_id: str = "",
     webhook_url: str = "",
     evals: list[dict[str, Any]] | None = None,
+    *,
+    reveal_secrets: bool = False,
 ) -> str:
     total = len(runs)
     go_count = sum(1 for r in runs if str(r.get("final_verdict", "")) == "GROUNDED -- TWO-KEY GO")
@@ -1666,9 +1993,9 @@ def format_summary(
         latest_by_doc[key] = r
 
     if webhook_url:
-        target_line = f"webhook ({redact_secret_id(webhook_url)})"
+        target_line = webhook_url if reveal_secrets else f"webhook ({redact_secret_id(webhook_url)})"
     elif sheet_id:
-        target_line = sheet_url_from_id(sheet_id)
+        target_line = sheet_url_from_id(sheet_id) if reveal_secrets else f"sheet ({redact_secret_id(sheet_id)})"
     else:
         target_line = "(unlinked -- run --link-webhook <URL> or --link-sheet <URL> to enable)"
 
@@ -1727,7 +2054,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--unlink-sheet", action="store_true", help="Remove the linked telemetry config for the selected scope.")
     parser.add_argument("--disable-repo", action="store_true", help="Write enabled=false into <repo>/.tripsitter.json to suppress global sync.")
     parser.add_argument("--show-config", action="store_true", help="Print resolved telemetry configuration as JSON (redacted by default).")
-    parser.add_argument("--reveal-sheet-id", action="store_true", help="Show unredacted sheet_id and webhook_url in --show-config.")
+    parser.add_argument("--reveal-sheet-id", action="store_true", help="Show unredacted sheet_id and webhook_url in --show-config and --summary.")
     parser.add_argument("--summary", action="store_true", help="Print aggregate run & eval summary.")
     parser.add_argument("--sync-pending", action="store_true", help="Replay any locally queued PENDING runs and evals to Google Sheets.")
     parser.add_argument("--append-run", action="store_true", help="Append a completed Trip Sitter audit run record.")
@@ -1753,9 +2080,23 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--eval-fixture", type=Path, default=Path("evals/planted_hallucinations.json"), help="Path to planted_hallucinations.json.")
     parser.add_argument("--model-id", default="deterministic-key1-only", help="Model identifier for --append-eval.")
     parser.add_argument("--k2-blockers-caught", type=int, default=None, help="Number of planted Key 2 BLOCKER defects caught.")
-    parser.add_argument("--k2-blocker-fp", type=int, default=0, help="Number of false-positive BLOCKER findings emitted.")
+    parser.add_argument("--k2-blocker-fp", type=int, default=None, help="Number of false-positive BLOCKER findings emitted (auto-inferred from --report-file when omitted).")
     parser.add_argument("--json", action="store_true", help="Emit JSON output where supported.")
     return parser
+
+
+def _resolve_input_file(raw_path: Path | None, repo_root: Path) -> Path | None:
+    if raw_path is None:
+        return None
+    if raw_path.is_absolute():
+        return raw_path.resolve()
+    cwd_p = (Path.cwd() / raw_path).resolve()
+    if cwd_p.is_file():
+        return cwd_p
+    repo_p = (repo_root / raw_path).resolve()
+    if repo_p.is_file():
+        return repo_p
+    return cwd_p
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1857,13 +2198,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if (res["failed_runs"] == 0 and res["failed_evals"] == 0) else 1
 
     if args.score_eval:
-        fixture_p = args.eval_fixture if args.eval_fixture.is_absolute() else (repo_root / args.eval_fixture)
+        fixture_p = _resolve_eval_fixture_path(args.eval_fixture, repo_root)
         scored = score_eval_fixture(
             repo_root=repo_root,
-            fixture_json_path=fixture_p.resolve(),
+            fixture_json_path=fixture_p,
             k2_blockers_caught=args.k2_blockers_caught,
             k2_blocker_fp=args.k2_blocker_fp,
-            report_path=args.report_file,
+            report_path=_resolve_input_file(args.report_file, repo_root),
         )
         if args.json:
             print(json.dumps(scored, indent=2))
@@ -1876,7 +2217,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if scored["k1_caught"] == scored["k1_planted"] else 1
 
     if args.append_eval:
-        fixture_p = args.eval_fixture if args.eval_fixture.is_absolute() else (repo_root / args.eval_fixture)
+        fixture_p = _resolve_eval_fixture_path(args.eval_fixture, repo_root)
         do_sync = (
             not args.no_sync_sheet
             and bool((args.sync_sheet or cfg["auto_sync_sheet"]) and cfg["enabled"] and (cfg["sheet_id"] or cfg["webhook_url"]))
@@ -1884,12 +2225,12 @@ def main(argv: list[str] | None = None) -> int:
         rec = append_eval(
             repo_root=repo_root,
             evals_ledger_path=evals_path,
-            fixture_json_path=fixture_p.resolve(),
+            fixture_json_path=fixture_p,
             model_id=args.model_id,
             environment=args.environment,
             k2_blockers_caught=args.k2_blockers_caught,
             k2_blocker_fp=args.k2_blocker_fp,
-            report_path=args.report_file,
+            report_path=_resolve_input_file(args.report_file, repo_root),
             notes=args.summary_notes,
             sync_sheet=do_sync,
             sheet_id=cfg["sheet_id"],
@@ -1911,12 +2252,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.append_run:
         if not args.target or not args.verdict:
             parser.error("--append-run requires both --target and --verdict")
+        channels_file = _resolve_input_file(args.channels_json, repo_root)
+        if channels_file is not None and not channels_file.is_file():
+            raise FileNotFoundError(f"Channels JSON file not found: {args.channels_json}")
         channels_data = (
-            json.loads(args.channels_json.read_text(encoding="utf-8"))
-            if args.channels_json
+            json.loads(channels_file.read_text(encoding="utf-8"))
+            if channels_file
             else []
         )
-        report_md = args.report_file.read_text(encoding="utf-8") if args.report_file else None
+        report_file = _resolve_input_file(args.report_file, repo_root)
+        if report_file is not None and not report_file.is_file():
+            raise FileNotFoundError(f"Report file not found: {args.report_file}")
+        report_md = report_file.read_text(encoding="utf-8") if report_file else None
         do_sync = (
             not args.no_sync_sheet
             and bool((args.sync_sheet or cfg["auto_sync_sheet"]) and cfg["enabled"] and (cfg["sheet_id"] or cfg["webhook_url"]))
@@ -1964,6 +2311,7 @@ def main(argv: list[str] | None = None) -> int:
                 sheet_id=cfg["sheet_id"],
                 webhook_url=cfg["webhook_url"],
                 evals=evals,
+                reveal_secrets=args.reveal_sheet_id,
             )
         )
 

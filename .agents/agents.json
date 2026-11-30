@@ -3,5 +3,55 @@
     {
       "path": "agents"
     }
-  ]
+  ],
+  "modelTiers": {
+    "trip-docs": {
+      "tier": "fast",
+      "antigravityModel": "flash",
+      "claudeModel": "haiku",
+      "geminiModel": "flash"
+    },
+    "trip-sync": {
+      "tier": "fast",
+      "antigravityModel": "flash",
+      "claudeModel": "haiku",
+      "geminiModel": "flash"
+    },
+    "trip-quant": {
+      "tier": "reasoning",
+      "antigravityModel": "pro",
+      "claudeModel": "sonnet",
+      "geminiModel": "pro"
+    },
+    "trip-proof": {
+      "tier": "reasoning",
+      "antigravityModel": "pro",
+      "claudeModel": "sonnet",
+      "geminiModel": "pro"
+    },
+    "trip-ops": {
+      "tier": "reasoning",
+      "antigravityModel": "pro",
+      "claudeModel": "sonnet",
+      "geminiModel": "pro"
+    },
+    "trip-sitter": {
+      "tier": "reasoning",
+      "antigravityModel": "pro",
+      "claudeModel": "sonnet",
+      "geminiModel": "pro"
+    },
+    "trip-paradox": {
+      "tier": "reasoning",
+      "antigravityModel": "pro",
+      "claudeModel": "sonnet",
+      "geminiModel": "pro"
+    },
+    "trip-builder": {
+      "tier": "reasoning",
+      "antigravityModel": "pro",
+      "claudeModel": "sonnet",
+      "geminiModel": "pro"
+    }
+  }
 }

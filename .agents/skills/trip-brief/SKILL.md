@@ -30,7 +30,7 @@ Compile deduplicated pre-mortem findings into `concepts_brief.md` containing:
 1. **Problem Statement & Non-Goals** (plain English, `2-4` bold-lead-in bullets)
 2. **Key Risks & Quantitative/Security Traps** (`BLOCKER` / `MAJOR` pre-mortem items)
 3. **YAGNI Simplification & Reuse Opportunities**
-4. **TRIZ Contradiction Resolutions**
+4. **TRIZ (Theory of Inventive Problem Solving) Contradiction Resolutions**
 5. **Open Decisions Requiring Human Sign-Off** (each with clear options and trade-offs)
 
 ### Step 4: Handoff

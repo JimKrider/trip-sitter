@@ -1,15 +1,19 @@
 <!-- TRIP-SITTER-SYNC
 source_path: agents/trip-quant.md
-source_sha256: 80b6c2e813a87ee436519339ce0946a9e3510c1c4ee77d9a4f1724d7fbc0d3cc
+source_sha256: a6430905f8c90cce1e1a06c5e33975598c116531bea7406f5d341ec2faa79547
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-quant.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-quant.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [agents/trip-quant.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-quant.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-quant.md) | **Source SHA-256**: `80b6c2e813a87ee4` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [agents/trip-quant.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-quant.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-quant.md) | **Source SHA-256**: `a6430905f8c90cce` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-quant
 description: Blind read-only auditor targeting quantitative, metric, and logic hallucinations (unit/scale mismatches, time-window conflation, denominator and double-counting errors, float-precision traps, stale constants, and boundary logic bugs).
+model: sonnet
+model_tier: reasoning
+antigravity_model: pro
+gemini_model: pro
 ---
 
 # Blind Grounding Channel 1: QUANT (`trip-quant`)

@@ -15,7 +15,7 @@ Run this skill only after a specification or implementation plan has passed `/tr
 ## Execution Protocol
 
 ### Step 1: Verify Two-Key Pre-Flight
-1. Confirm `PlanFile` passes Key 1 (`python3 scripts/grounding_check.py --audit-doc <PlanFile>`).
+1. Confirm `PlanFile` passes Key 1 (`python3 <plugin-root>/scripts/grounding_check.py --audit-doc <PlanFile> --repo-root <target-repo>`).
 2. Confirm zero unresolved `BLOCKER` findings remain from `trip_check_report.md` (unless the user explicitly waives them).
 
 ### Step 2: Partition Into `0%`-Overlap Slices

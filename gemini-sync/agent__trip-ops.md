@@ -1,15 +1,19 @@
 <!-- TRIP-SITTER-SYNC
 source_path: agents/trip-ops.md
-source_sha256: 83938065573baf0f21cf8f3827e44d60af46e314d0b9be958e18ba5a4a7a8bda
+source_sha256: 5c5f0dda5bd2fb9d5f24395a2aa30947a7ef546df8d73c6cd85abfce3dcc592d
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-ops.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-ops.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [agents/trip-ops.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-ops.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-ops.md) | **Source SHA-256**: `83938065573baf0f` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [agents/trip-ops.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-ops.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-ops.md) | **Source SHA-256**: `5c5f0dda5bd2fb9d` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-ops
 description: Blind read-only auditor targeting YAGNI over-engineering, security/trust boundary gaps, and operational readiness failures (unmade decisions punted to builders, multi-writer collisions, cost/quota blindness, and missing rollback plans).
+model: sonnet
+model_tier: reasoning
+antigravity_model: pro
+gemini_model: pro
 ---
 
 # Blind Grounding Channel 4: OPS (`trip-ops`)

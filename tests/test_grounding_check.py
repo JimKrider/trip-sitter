@@ -79,16 +79,21 @@ class TestGroundingCheck(unittest.TestCase):
             self.assertFalse(result["ok"])
             self.assertTrue(any("Broken relative link" in err for err in result["errors"]))
 
-    def test_hardcoded_home_path_fails_strict(self) -> None:
+    def test_hardcoded_home_path_and_link_escape_fail_strict(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            outer = Path(tmp)
+            (outer / "outside.md").write_text("# Outside\n", encoding="utf-8")
+            root = outer / "plugin"
             _scaffold_minimal_plugin(root)
             (root / "README.md").write_text(
-                "# Demo\n\nPath: /Users/alice/secret/file.py\n", encoding="utf-8"
+                "# Demo\n\nPath: /Users/alice/secret/file.py and /home/bob/work/app.py\n"
+                "Escape: [Out](../outside.md)\n",
+                encoding="utf-8",
             )
             result = gc.validate_strict(root)
             self.assertFalse(result["ok"])
             self.assertTrue(any("Hardcoded workstation home path" in err for err in result["errors"]))
+            self.assertTrue(any("Broken relative link" in err for err in result["errors"]))
 
     def test_audit_doc_catches_stub_dual_packed_and_missing_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -211,6 +216,163 @@ class TestGroundingCheck(unittest.TestCase):
             self.assertFalse(v_bad["ok"])
             self.assertTrue(any("TAMPER DETECTED" in err for err in v_bad["errors"]))
 
+    def test_abort_on_key1_fail_short_circuits_all_key2_channels(self) -> None:
+        fixture_path = REPO_ROOT / "examples" / "flawed_system_spec.md"
+        audit = gc.audit_document(fixture_path, REPO_ROOT)
+        self.assertFalse(audit["ok"])
+        plan = gc.plan_channels_and_slices(
+            fixture_path,
+            REPO_ROOT,
+            key1_ok=audit["ok"],
+            abort_on_key1_fail=True,
+        )
+        self.assertTrue(plan["aborted_on_key1_fail"])
+        self.assertEqual(plan["key2_gate_status"], "SKIPPED_KEY1_FAIL")
+        self.assertEqual(plan["required_channels"], [])
+        self.assertEqual(plan["skipped_channels"], list(gc.ALL_KEY2_CHANNELS))
+        for ch in gc.ALL_KEY2_CHANNELS:
+            self.assertEqual(plan["decisions"][ch]["status"], "SKIPPED_KEY1_FAIL")
+
+    def test_deterministic_router_skips_irrelevant_channels_and_emits_scoped_slices(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _scaffold_minimal_plugin(root)
+            prose_doc = root / "glossary_notes.md"
+            prose_doc.write_text(
+                "# Product Glossary\n\n"
+                "## Overview\n\n"
+                "This narrative guide defines plain-English product terminology for readers.\n",
+                encoding="utf-8",
+            )
+            prose_plan = gc.plan_channels_and_slices(
+                prose_doc,
+                root,
+                key1_ok=True,
+            )
+            self.assertEqual(prose_plan["required_channels"], ["DOCS"])
+            for skipped in ("QUANT", "PROOF", "OPS", "SYNC"):
+                self.assertEqual(prose_plan["decisions"][skipped]["status"], "SKIPPED_ROUTER")
+            self.assertEqual(prose_plan["decisions"]["DOCS"]["tier"], "fast")
+            self.assertEqual(prose_plan["decisions"]["DOCS"]["antigravity_model"], "flash")
+            self.assertEqual(prose_plan["decisions"]["DOCS"]["claude_model"], "haiku")
+
+            # Multi-section spec where QUANT only needs the numeric section, not pure prose/infra sections
+            mixed_doc = root / "mixed_spec.md"
+            mixed_doc.write_text(
+                "# Service Spec\n\n"
+                "## Narrative Context\n\n"
+                + ("Plain qualitative background sentence without numbers or commands. " * 18)
+                + "\n\n## Latency Budget\n\n"
+                "| Stage | Budget |\n"
+                "| :--- | :---: |\n"
+                "| Parse | 25ms |\n\n"
+                "## Operational Rollback\n\n"
+                "If deployment fails, trigger immediate rollback and revoke OAuth token.\n",
+                encoding="utf-8",
+            )
+            slices_dir = root / ".tripsitter" / "slices"
+            mixed_plan = gc.plan_channels_and_slices(
+                mixed_doc,
+                root,
+                key1_ok=True,
+                emit_slices_dir=slices_dir,
+            )
+            self.assertIn("QUANT", mixed_plan["required_channels"])
+            self.assertIn("OPS", mixed_plan["required_channels"])
+            self.assertIn("DOCS", mixed_plan["required_channels"])
+            self.assertNotIn("SYNC", mixed_plan["required_channels"])
+            quant_slice = (slices_dir / "slice__quant.md").read_text(encoding="utf-8")
+            self.assertIn("## Latency Budget", quant_slice)
+            self.assertNotIn("## Narrative Context", quant_slice)
+            self.assertNotIn("## Operational Rollback", quant_slice)
+            self.assertLess(
+                mixed_plan["slices"]["QUANT"]["slice_bytes"],
+                mixed_plan["slices"]["QUANT"]["full_doc_bytes"],
+            )
+
+    def test_incremental_recheck_skips_clean_cached_channels_until_section_changes(self) -> None:
+        import telemetry_ledger as tl  # noqa: PLC0415
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _scaffold_minimal_plugin(root)
+            (root / "scripts").mkdir(parents=True, exist_ok=True)
+            (root / "scripts" / "billing.py").write_text("# billing\n", encoding="utf-8")
+            spec = root / "spec.md"
+            spec.write_text(
+                "# Billing Spec\n\n"
+                "## Pricing Math\n\n"
+                "| Tier | Price |\n"
+                "| :--- | :---: |\n"
+                "| Pro | $49 |\n\n"
+                "## File Layout\n\n"
+                "Verified handler path: `scripts/billing.py` and flag `--dry-run`.\n\n"
+                "## Deployment & Rollback\n\n"
+                "On webhook auth failure, trigger immediate rollback.\n",
+                encoding="utf-8",
+            )
+            runs_ledger = root / ".tripsitter" / "runs.jsonl"
+            tl.append_run(
+                repo_root=root,
+                ledger_path=runs_ledger,
+                target_doc="spec.md",
+                final_verdict="HALLUCINATING -- NO-GO",
+                key1_status="GO",
+                blockers=1,
+                majors=0,
+                nits=0,
+                channels_reported="4/5 Required (0 NOT_RUN)",
+                channels=[
+                    {"channel": "KEY 1", "status": "GO", "blockers": 0, "majors": 0, "nits": 0},
+                    {"channel": "QUANT", "status": "GO", "blockers": 0, "majors": 0, "nits": 0},
+                    {"channel": "PROOF", "status": "NO-GO", "blockers": 1, "majors": 0, "nits": 0},
+                    {"channel": "DOCS", "status": "GO", "blockers": 0, "majors": 0, "nits": 0},
+                    {"channel": "OPS", "status": "GO", "blockers": 0, "majors": 0, "nits": 0},
+                    {"channel": "SYNC", "status": "SKIPPED_ROUTER", "blockers": 0, "majors": 0, "nits": 0},
+                ],
+                sync_sheet=False,
+            )
+
+            # Pass 2 with unchanged sections: ONLY PROOF needs to re-run!
+            pass2 = gc.plan_channels_and_slices(
+                spec,
+                root,
+                key1_ok=True,
+                failed_only=True,
+                runs_ledger_path=runs_ledger,
+            )
+            self.assertEqual(pass2["required_channels"], ["PROOF"])
+            self.assertEqual(pass2["decisions"]["QUANT"]["status"], "SKIPPED_CLEAN_CACHE")
+            self.assertEqual(pass2["decisions"]["DOCS"]["status"], "SKIPPED_CLEAN_CACHE")
+            self.assertEqual(pass2["decisions"]["OPS"]["status"], "SKIPPED_CLEAN_CACHE")
+            self.assertEqual(pass2["decisions"]["SYNC"]["status"], "SKIPPED_ROUTER")
+
+            # Now edit Pricing Math section: QUANT + DOCS become dirty alongside PROOF, while OPS stays cached!
+            spec.write_text(
+                spec.read_text(encoding="utf-8").replace("| Pro | $49 |", "| Pro | $59 |"),
+                encoding="utf-8",
+            )
+            pass2_dirty = gc.plan_channels_and_slices(
+                spec,
+                root,
+                key1_ok=True,
+                failed_only=True,
+                runs_ledger_path=runs_ledger,
+            )
+            self.assertEqual(pass2_dirty["required_channels"], ["QUANT", "PROOF", "DOCS"])
+            self.assertEqual(pass2_dirty["decisions"]["OPS"]["status"], "SKIPPED_CLEAN_CACHE")
+            self.assertIn("Pricing Math", pass2_dirty["dirty_sections"])
+
+    def test_agent_model_tiers_match_manifest(self) -> None:
+        agents_cfg = json.loads((REPO_ROOT / ".agents" / "agents.json").read_text(encoding="utf-8"))
+        tiers = agents_cfg["modelTiers"]
+        self.assertEqual(tiers["trip-docs"]["tier"], "fast")
+        self.assertEqual(tiers["trip-sync"]["tier"], "fast")
+        self.assertEqual(tiers["trip-quant"]["tier"], "reasoning")
+        self.assertEqual(tiers["trip-proof"]["tier"], "reasoning")
+        self.assertEqual(tiers["trip-ops"]["tier"], "reasoning")
+
 
 if __name__ == "__main__":
     unittest.main()
+

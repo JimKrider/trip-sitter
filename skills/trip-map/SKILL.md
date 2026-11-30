@@ -28,4 +28,4 @@ Every generated or updated directory `README.md` must document strictly four sec
 4. **Verification Commands**: Exact copy-paste test and linter commands that validate the directory.
 
 ### Step 3: Key 1 Verification & Handoff
-Run `python3 scripts/grounding_check.py --audit-doc <README.md>` on every generated blueprint to guarantee zero broken relative links, zero `TBD` stubs, and clean formatting, then report the updated file index.
+Run `python3 <plugin-root>/scripts/grounding_check.py --audit-doc <README.md> --repo-root <target-repo>` (`../../scripts/grounding_check.py` relative to this skill) on every generated blueprint to guarantee zero broken relative links, zero `TBD` stubs, and clean formatting, then report the updated file index.

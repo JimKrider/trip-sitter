@@ -231,6 +231,7 @@ def build_expected_bundle(
         "bundle_tree_sha256": bundle_tree_sha,
         "bundle_tree_sha256_short": bundle_tree_sha[:16],
         "file_count": len(manifest_entries),
+        "bundle_file_count": len(manifest_entries) + 3,
         "manifest_blob_url": manifest_blob_url,
         "manifest_raw_url": manifest_raw_url,
         "files": manifest_entries,
@@ -257,14 +258,22 @@ def build_expected_bundle(
         "   - Never perform unverified mental math; show formulas explicitly or request Python verification.\n"
         "   - Emit uppercase ASCII status tokens only (`GO`, `NO-GO`, `GROUNDED -- TWO-KEY GO`, `DRIFTING -- REVISE`, `HALLUCINATING -- NO-GO`, `BLOCKER`, `MAJOR`, `NIT`, `NOT_RUN`, `IN_SYNC`, `OUT_OF_SYNC`). Never emit Unicode emojis.\n\n"
         "## Exporting Runs & Evals to Your Google Sheet\n\n"
-        "At the end of every review or benchmark pass, emit a compact **Spreadsheet Export Block** so the user can log the result into their linked Google Sheet from any terminal (via `--link-webhook` / `telemetry_ledger.py`) or paste directly into `Trip_Sitter_Runs` / `Eval_Calibration`:\n\n"
+        "At the end of every review or benchmark pass, emit a compact **Spreadsheet Export Block** so the user can log the result into their linked Google Sheet from any terminal (`--link-webhook` / `telemetry_ledger.py`) or paste a Tab-Separated Values (`TSV`) row directly into `Trip_Sitter_Runs` (`16` columns) or `Eval_Calibration` (`15` columns):\n\n"
         "```bash\n"
+        "# Standard /trip-check advisory run:\n"
         "python3 scripts/telemetry_ledger.py --append-run \\\n"
         "  --target \"<doc-name>\" --verdict \"<DRIFTING -- REVISE|HALLUCINATING -- NO-GO>\" \\\n"
         "  --key1-status NOT_RUN --channels-reported \"5/5 advisory (isolated NOT_RUN)\" \\\n"
         "  --blockers <N> --majors <N> --nits <N> --environment gemini-web \\\n"
-        "  --summary-notes \"<one-line summary>\"\n"
+        "  --summary-notes \"<one-line summary>\"\n\n"
+        "# Benchmark calibration pass against evals/planted_hallucinations.json:\n"
+        "python3 scripts/telemetry_ledger.py --append-eval \\\n"
+        "  --model-id \"<model-name>\" --environment gemini-web \\\n"
+        "  --k2-blockers-caught <0..6> --k2-blocker-fp <N> \\\n"
+        "  --summary-notes \"<one-line calibration summary>\"\n"
         "```\n\n"
+        "- `Trip_Sitter_Runs` TSV columns (`A:P`): `Run_ID | Timestamp_UTC | Environment | Repo | Target_Doc | Doc_SHA256 | Git_Commit | Final_Verdict | Key1_Status | Channels_Reported | Blockers | Majors | Nits | Summary_Notes | PR_or_Issue | Report_Path`\n"
+        "- `Eval_Calibration` TSV columns (`A:O`): `Eval_ID | Timestamp_UTC | Environment | Model_ID | Git_Commit | Fixture | K1_Planted | K1_Caught | K1_Recall | K2_Blockers_Planted | K2_Blockers_Caught | K2_Blocker_Recall | K2_Blocker_FP | K2_Blocker_FDR | Notes`\n\n"
         "## Sync & Drift Check Protocol\n\n"
         "Every attached Trip Sitter file begins with a GitHub Source URL and a 16-character `Source SHA-256` hash.\n\n"
         "- **This bundle's fingerprint (`bundle_tree_sha256`)**: `"
@@ -299,7 +308,7 @@ def build_expected_bundle(
         "# Trip Sitter Gemini Sync Manifest\n\n"
         f"- **Repository**: [{repo}](https://github.com/{repo}) (branch `{branch}`)\n"
         f"- **Bundle Tree SHA-256**: `{bundle_tree_sha}` (short: `{bundle_tree_sha[:16]}`)\n"
-        f"- **Synced Markdown Files**: `{len(manifest_entries)}`\n"
+        f"- **Synced Canonical Sources**: `{len(manifest_entries)}` (`{len(manifest_entries) + 3}` total files in `{bundle_dir_name}/`)\n"
         f"- **Live Remote Manifest (JSON)**: {manifest_raw_url}\n\n"
         "## How to Tell If Your Copy Is Out of Sync\n\n"
         "1. **Inside Gemini Web / Gems / NotebookLM**: Ask Gemini for the `Bundle Tree SHA-256` in its attached `SYNC_MANIFEST.md` and compare it against the live `bundle_tree_sha256` at "
@@ -333,8 +342,10 @@ def render_cloud_skill_mirror(source_text: str) -> str:
 
 def sync_cloud_skills_mirror(repo_root: Path) -> list[str]:
     """Mirror skills/*/SKILL.md into .agents/skills/*/SKILL.md for Antigravity Cloud Remote Projects."""
+    import shutil as _shutil  # noqa: PLC0415
+
     skills_dir = repo_root / "skills"
-    cloud_dir = repo_root / ".agents" / "skills"
+    cloud_dir = (repo_root / ".agents" / "skills").resolve()
     if not skills_dir.is_dir():
         return []
     cloud_dir.mkdir(parents=True, exist_ok=True)
@@ -353,23 +364,46 @@ def sync_cloud_skills_mirror(repo_root: Path) -> list[str]:
             target_md.write_text(rendered, encoding="utf-8")
             written.append(sdir.name)
     for existing in sorted(p for p in cloud_dir.iterdir() if p.is_dir()):
-        if existing.name not in expected:
-            for child in existing.rglob("*"):
-                if child.is_file():
-                    child.unlink()
-            existing.rmdir()
+        if existing.name not in expected and existing.resolve().is_relative_to(cloud_dir):
+            _shutil.rmtree(existing)
     return written
 
 
-def write_bundle(bundle_dir: Path, expected_files: dict[str, str]) -> dict[str, Any]:
-    """Write all expected files cleanly and prune orphaned files inside bundle_dir."""
+def _is_owned_bundle_file(path: Path) -> bool:
+    """Return True if path is a generated Trip Sitter sync artifact safe to prune."""
+    if path.name in ("00_TRIP_SITTER_GEM_INSTRUCTIONS.md", "SYNC_MANIFEST.md", "sync_manifest.json"):
+        return True
+    if path.name.startswith(("01_", "agent__", "skill__", "standard__", "pack__", "doc__")) and path.suffix == ".md":
+        return True
+    try:
+        head = path.read_text(encoding="utf-8", errors="ignore")[:256]
+        return "<!-- TRIP-SITTER-SYNC" in head
+    except OSError:
+        return False
+
+
+def write_bundle(
+    bundle_dir: Path,
+    expected_files: dict[str, str],
+    *,
+    repo_root: Path | None = None,
+) -> dict[str, Any]:
+    """Write all expected files cleanly and prune orphaned Trip Sitter bundle files inside bundle_dir."""
+    resolved_bundle = bundle_dir.resolve()
+    if repo_root is not None:
+        resolved_repo = repo_root.resolve()
+        if resolved_bundle == resolved_repo or resolved_repo.is_relative_to(resolved_bundle):
+            raise ValueError(
+                f"Refusing to write sync bundle directly into repository root or parent directory: {resolved_bundle}"
+            )
+
     bundle_dir.mkdir(parents=True, exist_ok=True)
     written: list[str] = []
     removed: list[str] = []
 
     expected_names = set(expected_files.keys())
     for existing in sorted(bundle_dir.iterdir()):
-        if existing.is_file() and existing.name not in expected_names:
+        if existing.is_file() and existing.name not in expected_names and _is_owned_bundle_file(existing):
             existing.unlink()
             removed.append(existing.name)
 
@@ -394,7 +428,7 @@ def verify_bundle(
     branch: str = DEFAULT_BRANCH,
     bundle_dir_name: str = DEFAULT_BUNDLE_DIR,
 ) -> dict[str, Any]:
-    """Verify bundle_dir matches expected canonical exports byte-for-byte."""
+    """Verify bundle_dir (and .agents/skills mirror when present) matches canonical sources byte-for-byte."""
     expected_files, manifest_obj = build_expected_bundle(
         repo_root=repo_root,
         repo=repo,
@@ -416,6 +450,23 @@ def verify_bundle(
             actual_text = (bundle_dir / name).read_text(encoding="utf-8")
             if actual_text != expected_files[name]:
                 errors.append(f"DRIFTED_BUNDLE_FILE: {name} differs from canonical source")
+
+    cloud_dir = repo_root / ".agents" / "skills"
+    skills_dir = repo_root / "skills"
+    if cloud_dir.is_dir() and skills_dir.is_dir():
+        src_stems = {p.name for p in skills_dir.iterdir() if p.is_dir() and (p / "SKILL.md").is_file()}
+        dst_stems = {p.name for p in cloud_dir.iterdir() if p.is_dir()}
+        if src_stems != dst_stems:
+            errors.append(
+                f"CLOUD_SKILL_MIRROR_MISMATCH: .agents/skills ({sorted(dst_stems)}) != skills ({sorted(src_stems)})"
+            )
+        for sname in sorted(src_stems & dst_stems):
+            expected_mirror = render_cloud_skill_mirror(
+                (skills_dir / sname / "SKILL.md").read_text(encoding="utf-8")
+            )
+            dst_md = cloud_dir / sname / "SKILL.md"
+            if not dst_md.is_file() or dst_md.read_text(encoding="utf-8") != expected_mirror:
+                errors.append(f"DRIFTED_CLOUD_SKILL: .agents/skills/{sname}/SKILL.md differs from skills/{sname}/SKILL.md")
 
     ok = len(errors) == 0
     return {
@@ -471,12 +522,25 @@ def compare_manifests(local_manifest: dict[str, Any], remote_manifest: dict[str,
     }
 
 
+class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str) -> Any:
+        from urllib.parse import urlsplit  # noqa: PLC0415
+
+        parsed = urlsplit(newurl)
+        if parsed.scheme != "https":
+            raise urllib.error.URLError(f"Blocked non-HTTPS redirect target: {parsed.scheme}://")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def check_remote(
     bundle_dir: Path,
     remote_url: str | None = None,
     timeout: int = 15,
+    max_bytes: int = 1_048_576,
 ) -> dict[str, Any]:
     """Fetch remote sync_manifest.json over HTTPS and compare against local bundle_dir."""
+    from urllib.parse import urlsplit  # noqa: PLC0415
+
     local_manifest_path = bundle_dir / "sync_manifest.json"
     if not local_manifest_path.is_file():
         return {
@@ -487,7 +551,7 @@ def check_remote(
         }
 
     local_manifest = json.loads(local_manifest_path.read_text(encoding="utf-8"))
-    url = remote_url or local_manifest.get("manifest_raw_url")
+    url = str(remote_url or local_manifest.get("manifest_raw_url") or "").strip()
     if not url:
         return {
             "mode": "check-remote",
@@ -496,11 +560,31 @@ def check_remote(
             "error": "No remote manifest URL provided or present in local sync_manifest.json",
         }
 
-    req = urllib.request.Request(url, headers={"User-Agent": "trip-sitter-sync-check/0.1"})
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        return {
+            "mode": "check-remote",
+            "status": "SYNC: NOT_RUN",
+            "ok": False,
+            "error": f"Invalid remote manifest URL scheme '{parsed.scheme}'; only https:// is allowed.",
+        }
+    if remote_url is None and parsed.hostname not in ("raw.githubusercontent.com", "github.com"):
+        return {
+            "mode": "check-remote",
+            "status": "SYNC: NOT_RUN",
+            "ok": False,
+            "error": f"Untrusted manifest_raw_url host '{parsed.hostname}' in local sync_manifest.json.",
+        }
+
+    req = urllib.request.Request(url, headers={"User-Agent": "trip-sitter-sync-check/0.1.0"})
+    opener = urllib.request.build_opener(_HttpsOnlyRedirectHandler)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            remote_manifest = json.loads(resp.read().decode("utf-8"))
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        with opener.open(req, timeout=timeout) as resp:
+            raw = resp.read(max_bytes + 1)
+            if len(raw) > max_bytes:
+                raise ValueError(f"Remote manifest exceeded {max_bytes} B safety ceiling")
+            remote_manifest = json.loads(raw.decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, ValueError, json.JSONDecodeError) as exc:
         return {
             "mode": "check-remote",
             "status": "SYNC: NOT_RUN",
@@ -651,7 +735,7 @@ def main(argv: list[str] | None = None) -> int:
             "file_count": manifest_obj["file_count"],
         }
         if args.build:
-            out["write"] = write_bundle(bundle_dir, expected_files)
+            out["write"] = write_bundle(bundle_dir, expected_files, repo_root=repo_root)
             out["cloud_skills_written"] = sync_cloud_skills_mirror(repo_root)
         if args.zip_path:
             out["zip"] = build_zip(

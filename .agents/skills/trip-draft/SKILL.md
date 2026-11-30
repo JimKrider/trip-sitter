@@ -31,5 +31,5 @@ Every section of `design_spec.md` must obey:
 Draft `design_spec.md` iteratively in logical blocks (Overview & Non-Goals -> Data/Model Contracts & Provenance -> Architecture, Security & Ownership -> Verification & Rollback), pausing briefly after major trade-offs for user alignment.
 
 ### Step 4: Self-Run Key 1 Pre-Check & Handoff
-1. Run `python3 scripts/grounding_check.py --audit-doc design_spec.md` (using the plugin root path if mounted remotely) and fix any deterministic Key 1 failures immediately.
+1. Run `python3 <plugin-root>/scripts/grounding_check.py --audit-doc design_spec.md --repo-root <target-repo>` (`../../../scripts/grounding_check.py` relative to this skill) and fix any deterministic Key 1 failures immediately.
 2. Hand back the file link and recommend running `/trip-check design_spec.md` to execute the blind 5-channel audit.

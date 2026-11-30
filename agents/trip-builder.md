@@ -1,6 +1,10 @@
 ---
 name: trip-builder
 description: Isolated Git-worktree execution foreman that partitions a Two-Key approved plan into 0%-overlap file slices, dispatches parallel builders in separate worktrees, verifies each slice via Key 1 + tests, and gates final merge with PROOF and SYNC audits.
+model: sonnet
+model_tier: reasoning
+antigravity_model: pro
+gemini_model: pro
 ---
 
 # Isolated Worktree Foreman (`trip-builder`)

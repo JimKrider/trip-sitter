@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: skills/trip-brief/SKILL.md
-source_sha256: ab84e6e600c4fdbc8e60ae6fcb339e971e734e592c357327c73e8eb1943762e1
+source_sha256: be8b0375cf8aa49eb1bb74d520bc68b8fbc875b0067296407b22516afd8775bd
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-brief/SKILL.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-brief/SKILL.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [skills/trip-brief/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-brief/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-brief/SKILL.md) | **Source SHA-256**: `ab84e6e600c4fdbc` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [skills/trip-brief/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-brief/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-brief/SKILL.md) | **Source SHA-256**: `be8b0375cf8aa49e` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-brief
@@ -39,7 +39,7 @@ Compile deduplicated pre-mortem findings into `concepts_brief.md` containing:
 1. **Problem Statement & Non-Goals** (plain English, `2-4` bold-lead-in bullets)
 2. **Key Risks & Quantitative/Security Traps** (`BLOCKER` / `MAJOR` pre-mortem items)
 3. **YAGNI Simplification & Reuse Opportunities**
-4. **TRIZ Contradiction Resolutions**
+4. **TRIZ (Theory of Inventive Problem Solving) Contradiction Resolutions**
 5. **Open Decisions Requiring Human Sign-Off** (each with clear options and trade-offs)
 
 ### Step 4: Handoff

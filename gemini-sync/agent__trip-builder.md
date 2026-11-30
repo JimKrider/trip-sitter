@@ -1,15 +1,19 @@
 <!-- TRIP-SITTER-SYNC
 source_path: agents/trip-builder.md
-source_sha256: 475ea57899a741ccd7c848a58ab649fc5df0c62260ac0e1f28e130cad1651ff9
+source_sha256: b65284d7f8f18e7593f685b1bf631a25f1b9c38b8ec93578e53a1ed78c9b16cf
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-builder.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-builder.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [agents/trip-builder.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-builder.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-builder.md) | **Source SHA-256**: `475ea57899a741cc` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [agents/trip-builder.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-builder.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-builder.md) | **Source SHA-256**: `b65284d7f8f18e75` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-builder
 description: Isolated Git-worktree execution foreman that partitions a Two-Key approved plan into 0%-overlap file slices, dispatches parallel builders in separate worktrees, verifies each slice via Key 1 + tests, and gates final merge with PROOF and SYNC audits.
+model: sonnet
+model_tier: reasoning
+antigravity_model: pro
+gemini_model: pro
 ---
 
 # Isolated Worktree Foreman (`trip-builder`)
