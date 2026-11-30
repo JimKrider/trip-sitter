@@ -46,4 +46,4 @@ Resolve `<plugin-root>` (`../../../` relative to this skill; `.` inside `trip-si
    ```
 
 ### Step 4: Handoff
-Report the sealed `block_hash`, summarize patched findings, and recommend re-running `/trip-check <TargetFile>` (or `/trip-build` once Two-Key `GROUNDED -- TWO-KEY GO` is achieved).
+Report the sealed `block_hash`, summarize patched findings, and recommend re-running `/trip-check <TargetFile> --recheck` (skipping clean cached channels on Pass 2+, or proceeding to `/trip-build` once `GROUNDED -- TWO-KEY GO` is achieved).

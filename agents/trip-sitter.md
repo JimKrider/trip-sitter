@@ -51,9 +51,9 @@ Inspect the `Mode` parameter passed by the caller:
    - Bold-lead-in Executive Summary (`2-4` single-sentence lines; zero prose walls).
 
 ### Mode: `BRIEF` (Upstream Concept Pre-Mortem)
-1. Dispatch `trip-quant`, `trip-ops`, `trip-docs`, and `trip-paradox` in parallel against the raw concept.
+1. Dispatch `trip-docs` on the fast tier (`flash` / `haiku`) alongside `trip-quant`, `trip-ops`, and `trip-paradox` on the reasoning tier (`pro` / `sonnet`) in parallel against the raw concept.
 2. Synthesize failure modes, YAGNI simplification options, TRIZ contradiction resolutions, and open decisions into `concepts_brief.md`.
 
 ### Mode: `DRIFT` (Documentation vs. Codebase Audit)
-1. Dispatch `trip-proof` and `trip-sync` in parallel against the target docs, manifests, and live repository files.
+1. Dispatch `trip-sync` on the fast tier (`flash` / `haiku`) and `trip-proof` on the reasoning tier (`pro` / `sonnet`) in parallel against the target docs, manifests, and live repository files.
 2. Compile exact symbol/path mismatches, stale counters, and out-of-sync manifests into `trip_drift_report.md`.

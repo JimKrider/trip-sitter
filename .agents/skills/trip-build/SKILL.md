@@ -23,12 +23,12 @@ Delegate to [trip-builder](../../../agents/trip-builder.md) to map every file cr
 - Verify no file path appears in more than one concurrent slice.
 - Record each slice's exact target files, branch name (`feat/<slice>`), and deterministic test command before spawning workers.
 
-### Step 3: Isolated Execution & Per-Slice Gate
+### Step 3: Isolated Tiered Execution & Per-Slice Gate
 1. Create a dedicated Git worktree for each parallel slice (`git worktree add -B feat/<slice> .worktrees/<slice> HEAD`).
-2. Execute slice edits strictly inside that worktree.
+2. Route mechanical/config/doc slices to fast, low-cost models (`flash` / `haiku`) and complex logic/concurrency slices to reasoning models (`pro` / `sonnet`), executing edits strictly inside each slice's worktree.
 3. Run deterministic validators and unit tests inside each slice before approving it for merge.
 
-### Step 4: Sequential Merge, Cleanup & Final Parity Audit
+### Step 4: Sequential Merge, Cleanup & Final Tiered Parity Audit
 1. Merge verified slices sequentially into the target branch, then remove worktrees (`git worktree remove` + `git worktree prune`) and delete temporary slice branches.
-2. Dispatch read-only [trip-proof](../../../agents/trip-proof.md) and [trip-sync](../../../agents/trip-sync.md) over the final merged repository to confirm zero broken references, zero manifest mismatches, and zero cross-surface drift.
+2. Dispatch read-only [trip-proof](../../../agents/trip-proof.md) (`pro` / `sonnet`) and [trip-sync](../../../agents/trip-sync.md) (`flash` / `haiku`) over the final merged repository to confirm zero broken references, zero manifest mismatches, and zero cross-surface drift.
 3. Deliver a concise execution summary listing merged slices, exact test commands run, and final `PROOF` / `SYNC` verification status.

@@ -94,7 +94,7 @@ KEY 2 (Full Benchmark Panel): 5/5 Reported (0 NOT_RUN) | 6 BLOCKER | 2 MAJOR | 0
 
 Inspect the intentionally sabotaged benchmark fixture ([examples/flawed_system_spec.md](examples/flawed_system_spec.md), `13` planted defects) and its reference audit output ([examples/sample_trip_check_report.md](examples/sample_trip_check_report.md)).
 
-**Live Audit Telemetry (`As_Of: 2026-11-30T16:01:00Z`, [summary JSON](evals/production_telemetry_summary.json))**: Across `32` `/trip-check` runs on `21` unique production engineering and quantitative specs (`186` total Key 1 + Key 2 channel runs), Trip Sitter caught `121` deduplicated `BLOCKER`, `170` `MAJOR`, and `179` `NIT` findings — blocking `26` `HALLUCINATING -- NO-GO` drafts before clearing `6` `GROUNDED -- TWO-KEY GO` releases.
+**Live Audit Telemetry (`As_Of: 2026-11-30T18:00:43Z`, [summary JSON](evals/production_telemetry_summary.json))**: Across `35` `/trip-check` runs on `24` unique production engineering and quantitative specs (`194` total Key 1 + Key 2 channel runs), Trip Sitter caught `121` deduplicated `BLOCKER`, `170` `MAJOR`, and `179` `NIT` findings — blocking `26` `HALLUCINATING -- NO-GO` drafts before clearing `9` `GROUNDED -- TWO-KEY GO` releases.
 
 ---
 
@@ -184,7 +184,9 @@ Before running commands, ask me only for anything not yet specified:
 Then execute these steps cleanly and verify each one:
 1. Install or attach JimKrider/trip-sitter for my chosen surface (git clone,
    agy plugin install, gemini extensions install, Cloud Remote Project GitHub
-   resource, or gemini-sync/ bundle).
+   resource, or gemini-sync/ bundle), preserving agents/*.md model_tier routing
+   (fast flash/haiku for DOCS, SYNC & /trip-map scouts; pro/sonnet for QUANT,
+   PROOF & OPS) and Key 1 --abort-on-key1-fail --plan-channels --emit-slices.
 2. Add .env, .env.*, .tripsitter/, .tripsitter.json, trip_check_report.md,
    trip_drift_report.md, concepts_brief.md, and design_spec.md to my working
    repo's .gitignore; create .tripsitterignore if my docs cite untracked

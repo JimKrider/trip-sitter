@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: skills/trip-map/SKILL.md
-source_sha256: 1e36a54f296bfa83f68c1ed6a7780b7ac7e987df7d279c44fb2b73cb3fd9f274
+source_sha256: 48997bfe6451e35c8bda543f962e464913c74c04b4426a9ef450cc00c2899872
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-map/SKILL.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-map/SKILL.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [skills/trip-map/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-map/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-map/SKILL.md) | **Source SHA-256**: `1e36a54f296bfa83` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [skills/trip-map/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-map/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-map/SKILL.md) | **Source SHA-256**: `48997bfe6451e35c` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-map
@@ -27,7 +27,7 @@ Run this skill to create or refresh concise, contract-oriented `README.md` bluep
 ### Step 1: Inventory & Partition Directory Tree
 1. Enumerate active source, pipeline, schema, and configuration directories (excluding `.git/`, `.worktrees/`, `__pycache__/`, `node_modules/`, and generated build output).
 2. For small trees (`<= 5` directories), inspect and draft sequentially in the current session.
-3. For larger trees (`> 5` directories), partition non-overlapping subtrees and dispatch read-only scout subagents in parallel to extract directory contracts.
+3. For larger trees (`> 5` directories), partition non-overlapping subtrees and dispatch read-only scout subagents in parallel on the fast, low-cost tier (`flash` / `haiku`) to extract directory contracts without burning frontier reasoning tokens.
 
 ### Step 2: Contract Blueprint Schema
 Every generated or updated directory `README.md` must document strictly four sections:

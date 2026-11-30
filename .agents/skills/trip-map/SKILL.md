@@ -18,7 +18,7 @@ Run this skill to create or refresh concise, contract-oriented `README.md` bluep
 ### Step 1: Inventory & Partition Directory Tree
 1. Enumerate active source, pipeline, schema, and configuration directories (excluding `.git/`, `.worktrees/`, `__pycache__/`, `node_modules/`, and generated build output).
 2. For small trees (`<= 5` directories), inspect and draft sequentially in the current session.
-3. For larger trees (`> 5` directories), partition non-overlapping subtrees and dispatch read-only scout subagents in parallel to extract directory contracts.
+3. For larger trees (`> 5` directories), partition non-overlapping subtrees and dispatch read-only scout subagents in parallel on the fast, low-cost tier (`flash` / `haiku`) to extract directory contracts without burning frontier reasoning tokens.
 
 ### Step 2: Contract Blueprint Schema
 Every generated or updated directory `README.md` must document strictly four sections:

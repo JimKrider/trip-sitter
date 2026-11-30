@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: agents/trip-sitter.md
-source_sha256: bacc2fbf73508303641a271a93aa2c0c47eb1317cae907c48d6073b98820617f
+source_sha256: e2c433d5017a6e66572f5c6dfcc0c3a876b031d0b9d0d49442db040be8aa9834
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sitter.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sitter.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [agents/trip-sitter.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sitter.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sitter.md) | **Source SHA-256**: `bacc2fbf73508303` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [agents/trip-sitter.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sitter.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sitter.md) | **Source SHA-256**: `e2c433d5017a6e66` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-sitter
@@ -60,9 +60,9 @@ Inspect the `Mode` parameter passed by the caller:
    - Bold-lead-in Executive Summary (`2-4` single-sentence lines; zero prose walls).
 
 ### Mode: `BRIEF` (Upstream Concept Pre-Mortem)
-1. Dispatch `trip-quant`, `trip-ops`, `trip-docs`, and `trip-paradox` in parallel against the raw concept.
+1. Dispatch `trip-docs` on the fast tier (`flash` / `haiku`) alongside `trip-quant`, `trip-ops`, and `trip-paradox` on the reasoning tier (`pro` / `sonnet`) in parallel against the raw concept.
 2. Synthesize failure modes, YAGNI simplification options, TRIZ contradiction resolutions, and open decisions into `concepts_brief.md`.
 
 ### Mode: `DRIFT` (Documentation vs. Codebase Audit)
-1. Dispatch `trip-proof` and `trip-sync` in parallel against the target docs, manifests, and live repository files.
+1. Dispatch `trip-sync` on the fast tier (`flash` / `haiku`) and `trip-proof` on the reasoning tier (`pro` / `sonnet`) in parallel against the target docs, manifests, and live repository files.
 2. Compile exact symbol/path mismatches, stale counters, and out-of-sync manifests into `trip_drift_report.md`.

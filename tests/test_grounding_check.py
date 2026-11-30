@@ -372,6 +372,25 @@ class TestGroundingCheck(unittest.TestCase):
         self.assertEqual(tiers["trip-proof"]["tier"], "reasoning")
         self.assertEqual(tiers["trip-ops"]["tier"], "reasoning")
 
+    def test_unquoted_colon_in_yaml_frontmatter_fails_strict(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _scaffold_minimal_plugin(root)
+            (root / "skills" / "demo-skill" / "SKILL.md").write_text(
+                "---\nname: demo-skill\ndescription: Audit channels: QUANT, PROOF\n---\n\n# Demo\n",
+                encoding="utf-8",
+            )
+            bad = gc.validate_strict(root)
+            self.assertFalse(bad["ok"])
+            self.assertTrue(any("unquoted YAML frontmatter value" in err for err in bad["errors"]))
+
+            (root / "skills" / "demo-skill" / "SKILL.md").write_text(
+                '---\nname: demo-skill\ndescription: "Audit channels: QUANT, PROOF"\n---\n\n# Demo\n',
+                encoding="utf-8",
+            )
+            good = gc.validate_strict(root)
+            self.assertTrue(good["ok"], f"Expected quoted YAML value to pass: {good['errors']}")
+
 
 if __name__ == "__main__":
     unittest.main()

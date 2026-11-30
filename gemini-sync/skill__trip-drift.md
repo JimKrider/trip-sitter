@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: skills/trip-drift/SKILL.md
-source_sha256: abf74a372872af708e2cdc527086f10f6d92972a67703395590cc0dda95b01f3
+source_sha256: bb1c2a7ece6584e81f63ba43291be9b652dd653f46d54f6940c787223999d36f
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-drift/SKILL.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-drift/SKILL.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [skills/trip-drift/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-drift/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-drift/SKILL.md) | **Source SHA-256**: `abf74a372872af70` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [skills/trip-drift/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-drift/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-drift/SKILL.md) | **Source SHA-256**: `bb1c2a7ece6584e8` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-drift
@@ -37,10 +37,10 @@ python3 <plugin-root>/scripts/sync_gemini_bundle.py --verify --repo-root <target
 
 Record the target repository's Git `HEAD` commit SHA (`git -C <target-repo> rev-parse --short HEAD`) and any deterministic failures.
 
-### Step 2: Blind `PROOF` + `SYNC` Dispatch
-Delegate to [trip-sitter](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sitter.md) with `Mode: DRIFT` (or invoke [trip-proof](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-proof.md) and [trip-sync](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sync.md) directly in parallel fresh contexts):
-- **PROOF**: Verify every file path, script name, CLI flag, schema column, and deterministic formula cited across `README.md`, `AGENTS.md`, `GEMINI.md`, `docs/`, and specs against live disk files.
-- **SYNC**: Verify parity across `plugin.json`, `gemini-extension.json`, `commands/*.toml`, `gemini-sync/`, `.agents/skills.json`, `.agents/agents.json`, `.agents/skills/*`, CI workflows (`.github/workflows/`), unit tests, and registry counts.
+### Step 2: Tiered Blind `PROOF` + `SYNC` Dispatch
+Delegate to [trip-sitter](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sitter.md) with `Mode: DRIFT` (or invoke [trip-proof](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-proof.md) on `pro`/`sonnet` and [trip-sync](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sync.md) on `flash`/`haiku` directly in parallel fresh contexts):
+- **PROOF (`reasoning`: `pro` / `sonnet`)**: Verify every file path, script name, CLI flag, schema column, and deterministic formula cited across `README.md`, `AGENTS.md`, `GEMINI.md`, `docs/`, and specs against live disk files.
+- **SYNC (`fast`: `flash` / `haiku`)**: Verify parity across `plugin.json`, `gemini-extension.json`, `commands/*.toml`, `gemini-sync/`, `.agents/skills.json`, `.agents/agents.json`, `.agents/skills/*`, CI workflows (`.github/workflows/`), unit tests, and registry counts.
 
 ### Step 3: Write `trip_drift_report.md` & Handoff
 Write all findings into `trip_drift_report.md` grouped by `BLOCKER` (broken contract or missing file), `MAJOR` (stale count, outdated CLI flag, or missing CI hook), and `NIT` (minor doc polish). Include the Git `HEAD` SHA and exact remediation commands.

@@ -113,6 +113,40 @@ def parse_frontmatter(text: str) -> tuple[dict[str, str] | None, str]:
     return meta, body
 
 
+def check_frontmatter_yaml_safety(text: str, rel_label: str) -> list[str]:
+    """Flag unquoted YAML 1.2 plain-scalar hazards (e.g., ': ' inside unquoted values)."""
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return []
+    end_idx = None
+    for idx in range(1, len(lines)):
+        if lines[idx].strip() == "---":
+            end_idx = idx
+            break
+    if end_idx is None:
+        return []
+    issues: list[str] = []
+    for lineno, raw in enumerate(lines[1:end_idx], start=2):
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#") or raw.startswith((" ", "\t")):
+            continue
+        if ":" not in raw:
+            continue
+        key, val_part = raw.split(":", 1)
+        val = val_part.strip()
+        if not val or val in (">-", "|", ">", "|-"):
+            continue
+        is_quoted = (val.startswith('"') and val.endswith('"')) or (
+            val.startswith("'") and val.endswith("'")
+        )
+        if not is_quoted and (": " in val or val.endswith(":") or val[0] in "{}[]*&!|>%@`"):
+            issues.append(
+                f"{rel_label}:{lineno} unquoted YAML frontmatter value for {key.strip()!r} "
+                "contains ': ' or special indicator; wrap the value in double quotes for strict YAML 1.2 parsers"
+            )
+    return issues
+
+
 def strip_fenced_code_blocks(text: str) -> list[tuple[int, str]]:
     """Return (1-based line_number, line) pairs outside fenced code blocks."""
     result: list[tuple[int, str]] = []
@@ -228,6 +262,7 @@ def validate_strict(repo_root: Path) -> dict[str, Any]:
                     f"skills/{sdir.name}/SKILL.md exceeds {MAX_SKILL_BYTES} B cap ({size} B)"
                 )
             text = raw_bytes.decode("utf-8", errors="replace")
+            errors.extend(check_frontmatter_yaml_safety(text, f"skills/{sdir.name}/SKILL.md"))
             meta, _ = parse_frontmatter(text)
             if meta is None:
                 errors.append(f"skills/{sdir.name}/SKILL.md missing YAML frontmatter")
@@ -291,7 +326,9 @@ def validate_strict(repo_root: Path) -> dict[str, Any]:
         if not agent_files:
             errors.append("No agent files found inside agents/")
         for afile in agent_files:
-            meta, _ = parse_frontmatter(afile.read_text(encoding="utf-8"))
+            atext = afile.read_text(encoding="utf-8")
+            errors.extend(check_frontmatter_yaml_safety(atext, f"agents/{afile.name}"))
+            meta, _ = parse_frontmatter(atext)
             if meta is None:
                 errors.append(f"agents/{afile.name} missing YAML frontmatter")
             else:
