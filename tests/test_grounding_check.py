@@ -79,16 +79,21 @@ class TestGroundingCheck(unittest.TestCase):
             self.assertFalse(result["ok"])
             self.assertTrue(any("Broken relative link" in err for err in result["errors"]))
 
-    def test_hardcoded_home_path_fails_strict(self) -> None:
+    def test_hardcoded_home_path_and_link_escape_fail_strict(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            outer = Path(tmp)
+            (outer / "outside.md").write_text("# Outside\n", encoding="utf-8")
+            root = outer / "plugin"
             _scaffold_minimal_plugin(root)
             (root / "README.md").write_text(
-                "# Demo\n\nPath: /Users/alice/secret/file.py\n", encoding="utf-8"
+                "# Demo\n\nPath: /Users/alice/secret/file.py and /home/bob/work/app.py\n"
+                "Escape: [Out](../outside.md)\n",
+                encoding="utf-8",
             )
             result = gc.validate_strict(root)
             self.assertFalse(result["ok"])
             self.assertTrue(any("Hardcoded workstation home path" in err for err in result["errors"]))
+            self.assertTrue(any("Broken relative link" in err for err in result["errors"]))
 
     def test_audit_doc_catches_stub_dual_packed_and_missing_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

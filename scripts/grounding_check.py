@@ -12,6 +12,7 @@ Zero-dependency Python 3.9+ CLI (stdlib only) supporting:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import fnmatch
 import hashlib
@@ -20,7 +21,12 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows fallback
+    fcntl = None  # type: ignore[assignment]
 
 MAX_SKILL_BYTES = 8192
 MAX_TOTAL_SKILL_BYTES = 48000
@@ -46,7 +52,9 @@ ALLOWED_PLUGIN_KEYS = {
 
 KEBAB_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 EMOJI_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]")
-HOME_PATH_RE = re.compile(r"/Users/[A-Za-z0-9._-]+/")
+HOME_PATH_RE = re.compile(
+    r"(?:(?:/Users|/home|/Volumes)/[A-Za-z0-9._-]+/|[A-Za-z]:/Users/[A-Za-z0-9._-]+/)"
+)
 WIN_PATH_RE = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]:\\[A-Za-z0-9._-]+")
 STUB_RE = re.compile(r"\b(TBD|TODO|FIXME|PLACEHOLDER)\b")
 DUAL_PACKED_NUM_RE = re.compile(
@@ -58,9 +66,6 @@ MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 INLINE_BACKTICK_RE = re.compile(r"`([^`]+)`")
 EMBEDDED_PATH_RE = re.compile(
     r"(?<![A-Za-z0-9_./:-])([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+\.(?:py|md|json|yml|yaml|svg|sh|sql|csv|toml|gs))(?![A-Za-z0-9_.-])"
-)
-BACKTICK_PATH_RE = re.compile(
-    r"`([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+\.(?:py|md|json|yml|yaml|svg|sh|sql|csv|toml|gs))`"
 )
 
 LEDGER_BLOCK_HEADER_RE = re.compile(r"^## Block #(\d{3,})\s*$")
@@ -166,13 +171,17 @@ def validate_strict(repo_root: Path) -> dict[str, Any]:
                 if not plugin.get(req):
                     errors.append(f"plugin.json missing required field: '{req}'")
             logo = plugin.get("logo")
-            if isinstance(logo, str):
-                logo_file = repo_root / logo
-                if not logo_file.is_file():
+            if logo is not None:
+                if not isinstance(logo, str):
+                    errors.append("plugin.json 'logo' must be a string path")
+                elif not (repo_root / logo).is_file():
                     errors.append(f"plugin.json logo path does not exist: {logo}")
-            prompts = plugin.get("suggestedPrompts", [])
-            if isinstance(prompts, list) and len(prompts) > 3:
-                errors.append(f"plugin.json suggestedPrompts exceeds max 3 items ({len(prompts)})")
+            prompts = plugin.get("suggestedPrompts")
+            if prompts is not None:
+                if not isinstance(prompts, list):
+                    errors.append("plugin.json 'suggestedPrompts' must be a list")
+                elif len(prompts) > 3:
+                    errors.append(f"plugin.json suggestedPrompts exceeds max 3 items ({len(prompts)})")
 
     # 2. Validate .agents/skills.json & .agents/agents.json
     for manifest_rel, expected_target in (
@@ -218,7 +227,7 @@ def validate_strict(repo_root: Path) -> dict[str, Any]:
                 errors.append(
                     f"skills/{sdir.name}/SKILL.md exceeds {MAX_SKILL_BYTES} B cap ({size} B)"
                 )
-            text = raw_bytes.decode("utf-8")
+            text = raw_bytes.decode("utf-8", errors="replace")
             meta, _ = parse_frontmatter(text)
             if meta is None:
                 errors.append(f"skills/{sdir.name}/SKILL.md missing YAML frontmatter")
@@ -244,19 +253,31 @@ def validate_strict(repo_root: Path) -> dict[str, Any]:
                 errors.append(
                     f".agents/skills/* ({sorted(cloud_stems)}) must match skills/* ({sorted(skill_stems)})"
                 )
+            cloud_total_bytes = 0
             for sname in sorted(skill_stems & cloud_stems):
-                src_text = (skills_dir / sname / "SKILL.md").read_text(encoding="utf-8")
+                src_text = (skills_dir / sname / "SKILL.md").read_text(encoding="utf-8", errors="replace")
                 expected_cloud = (
                     src_text.replace("](../../", "](../../../")
                     .replace("`../../", "`../../../")
                     .replace(" ../../", " ../../../")
                 )
                 dst_md = cloud_skills_dir / sname / "SKILL.md"
-                if not dst_md.is_file() or dst_md.read_text(encoding="utf-8") != expected_cloud:
+                if not dst_md.is_file() or dst_md.read_text(encoding="utf-8", errors="replace") != expected_cloud:
                     errors.append(
                         f".agents/skills/{sname}/SKILL.md drifted from skills/{sname}/SKILL.md; "
                         "run `python3 scripts/sync_gemini_bundle.py --build`"
                     )
+                if dst_md.is_file():
+                    c_size = len(dst_md.read_bytes())
+                    cloud_total_bytes += c_size
+                    if c_size > MAX_SKILL_BYTES:
+                        errors.append(
+                            f".agents/skills/{sname}/SKILL.md exceeds {MAX_SKILL_BYTES} B cap ({c_size} B)"
+                        )
+            if cloud_total_bytes > MAX_TOTAL_SKILL_BYTES:
+                errors.append(
+                    f"Combined .agents/skills size ({cloud_total_bytes} B) exceeds {MAX_TOTAL_SKILL_BYTES} B cap"
+                )
 
     # 4. Validate agents/*.md
     agents_dir = repo_root / "agents"
@@ -330,20 +351,31 @@ def validate_strict(repo_root: Path) -> dict[str, Any]:
                 errors.append(f"commands/*.toml has commands without matching skills: {extra_cmds}")
 
     # 5. Relative Markdown links & repo hygiene
+    resolved_repo_root = repo_root.resolve()
     md_files: list[Path] = []
     for candidate in sorted(repo_root.rglob("*")):
         if not candidate.is_file():
             continue
         rel_parts = candidate.relative_to(repo_root).parts
         if any(
-            p.startswith(".git") or p in ("__pycache__", ".worktrees", ".venv", "dist", ".tripsitter")
+            p.startswith(".git")
+            or p in (
+                "__pycache__",
+                ".worktrees",
+                ".venv",
+                "venv",
+                ".pytest_cache",
+                "node_modules",
+                "dist",
+                ".tripsitter",
+            )
             for p in rel_parts
         ):
             continue
         if candidate.suffix == ".md":
             md_files.append(candidate)
 
-        if candidate.suffix in (".md", ".json", ".yml", ".yaml", ".toml"):
+        if candidate.suffix in (".md", ".json", ".yml", ".yaml", ".toml", ".gs", ".sh"):
             text = candidate.read_text(encoding="utf-8", errors="replace")
             rel_str = candidate.relative_to(repo_root).as_posix()
             if EMOJI_RE.search(text):
@@ -354,7 +386,7 @@ def validate_strict(repo_root: Path) -> dict[str, Any]:
                 errors.append(f"Windows backslash path prohibited in {rel_str}")
 
     for md_file in md_files:
-        text = md_file.read_text(encoding="utf-8")
+        text = md_file.read_text(encoding="utf-8", errors="replace")
         rel_str = md_file.relative_to(repo_root).as_posix()
         for lineno, line in strip_fenced_code_blocks(text):
             cleaned = strip_inline_code(line)
@@ -367,7 +399,7 @@ def validate_strict(repo_root: Path) -> dict[str, Any]:
                     continue
                 resolved = (md_file.parent / target_path_str).resolve()
                 stats["checked_links"] += 1
-                if not resolved.exists():
+                if not resolved.exists() or not resolved.is_relative_to(resolved_repo_root):
                     errors.append(
                         f"Broken relative link in {rel_str}:{lineno} -> {target}"
                     )
@@ -388,7 +420,7 @@ def load_ignore_globs(repo_root: Path, extra_globs: list[str] | None = None) -> 
     patterns: list[str] = []
     ignore_file = repo_root / ".tripsitterignore"
     if ignore_file.is_file():
-        for raw in ignore_file.read_text(encoding="utf-8").splitlines():
+        for raw in ignore_file.read_text(encoding="utf-8", errors="replace").splitlines():
             line = raw.strip()
             if line and not line.startswith("#"):
                 patterns.append(line)
@@ -419,16 +451,21 @@ def audit_document(
         }
 
     active_ignores = load_ignore_globs(repo_root, ignore_globs)
+    resolved_repo_root = repo_root.resolve()
 
     raw = doc_path.read_bytes()
     doc_hash = sha256_bytes(raw)
-    text = raw.decode("utf-8")
     findings: list[str] = []
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("utf-8", errors="replace")
+        findings.append("ENCODING: Target document contains invalid UTF-8 byte sequences.")
 
     if EMOJI_RE.search(text):
         findings.append("HYGIENE: Unicode emoji detected; use uppercase ASCII status tokens only.")
     if HOME_PATH_RE.search(text):
-        findings.append("HYGIENE: Hardcoded local workstation path (/Users/<user>/) detected.")
+        findings.append("HYGIENE: Hardcoded local workstation path (/Users/ or /home/ or /Volumes/) detected.")
     if WIN_PATH_RE.search(text):
         findings.append("HYGIENE: Windows backslash file path detected; use POSIX forward slashes.")
 
@@ -478,10 +515,12 @@ def audit_document(
             if not target or target.startswith(("#", "http://", "https://", "mailto:")):
                 continue
             target_clean = target.split("#", 1)[0]
-            if target_clean and not (doc_path.parent / target_clean).resolve().exists():
-                findings.append(
-                    f"BROKEN_LINK (line {lineno}): Relative link target not found: {target}"
-                )
+            if target_clean:
+                resolved_link = (doc_path.parent / target_clean).resolve()
+                if not resolved_link.exists() or not resolved_link.is_relative_to(resolved_repo_root):
+                    findings.append(
+                        f"BROKEN_LINK (line {lineno}): Relative link target not found inside repository: {target}"
+                    )
 
         # Backticked repo-relative file paths (including script paths inside inline commands)
         seen_line_paths: set[str] = set()
@@ -524,7 +563,7 @@ def audit_document(
     flush_paragraph()
 
     try:
-        rel_doc_str = doc_path.resolve().relative_to(repo_root.resolve()).as_posix()
+        rel_doc_str = doc_path.resolve().relative_to(resolved_repo_root).as_posix()
     except ValueError:
         rel_doc_str = doc_path.name
 
@@ -559,7 +598,7 @@ def parse_ledger(ledger_path: Path) -> list[dict[str, str]]:
         return []
     blocks: list[dict[str, str]] = []
     current: dict[str, str] | None = None
-    for line in ledger_path.read_text(encoding="utf-8").splitlines():
+    for line in ledger_path.read_text(encoding="utf-8", errors="replace").splitlines():
         header_match = LEDGER_BLOCK_HEADER_RE.match(line.strip())
         if header_match:
             if current is not None:
@@ -647,10 +686,29 @@ def get_git_short_sha(repo_root: Path) -> str:
             ["git", "-C", str(repo_root), "rev-parse", "--short", "HEAD"],
             stderr=subprocess.DEVNULL,
             text=True,
+            timeout=5,
         ).strip()
         return out or "UNCOMMITTED"
-    except (subprocess.SubprocessError, FileNotFoundError):
+    except (OSError, subprocess.SubprocessError):
         return "UNCOMMITTED"
+
+
+@contextlib.contextmanager
+def _seal_file_lock(ledger_path: Path) -> Iterator[None]:
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_file = ledger_path.parent / f".{ledger_path.name}.lock"
+    handle = lock_file.open("a+", encoding="utf-8")
+    try:
+        if fcntl is not None:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        yield
+    finally:
+        if fcntl is not None:
+            try:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+        handle.close()
 
 
 def seal_block(
@@ -667,7 +725,7 @@ def seal_block(
             "errors": [f"Cannot seal missing document: {doc_path}"],
         }
 
-    clean_summary = " ".join(summary.replace("|", "/").splitlines()).strip()
+    clean_summary = " ".join(summary.replace("|", "/").replace("`", "'").splitlines()).strip()
     if not clean_summary:
         return {
             "mode": "seal-block",
@@ -676,54 +734,56 @@ def seal_block(
             "errors": ["Summary must be non-empty."],
         }
 
-    existing_blocks: list[dict[str, str]] = []
-    if ledger_path.is_file():
-        check = verify_ledger(ledger_path)
-        if not check["ok"]:
-            return {
-                "mode": "seal-block",
-                "ok": False,
-                "status": "SEAL REFUSED: EXISTING LEDGER INVALID",
-                "errors": check["errors"],
-            }
-        existing_blocks = parse_ledger(ledger_path)
+    with _seal_file_lock(ledger_path):
+        existing_blocks: list[dict[str, str]] = []
+        if ledger_path.is_file():
+            check = verify_ledger(ledger_path)
+            if not check["ok"]:
+                return {
+                    "mode": "seal-block",
+                    "ok": False,
+                    "status": "SEAL REFUSED: EXISTING LEDGER INVALID",
+                    "errors": check["errors"],
+                }
+            existing_blocks = parse_ledger(ledger_path)
 
-    next_num = f"{len(existing_blocks) + 1:03d}"
-    prev_hash = existing_blocks[-1]["block_hash"] if existing_blocks else "GENESIS"
-    timestamp_utc = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    git_sha = get_git_short_sha(repo_root)
-    doc_sha = sha256_file(doc_path)
-    try:
-        rel_doc = doc_path.resolve().relative_to(repo_root.resolve()).as_posix()
-    except ValueError:
-        rel_doc = doc_path.name
+        next_num = f"{len(existing_blocks) + 1:03d}"
+        prev_hash = existing_blocks[-1]["block_hash"] if existing_blocks else "GENESIS"
+        timestamp_utc = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        git_sha = get_git_short_sha(repo_root)
+        doc_sha = sha256_file(doc_path)
+        try:
+            rel_doc = doc_path.resolve().relative_to(repo_root.resolve()).as_posix()
+        except ValueError:
+            rel_doc = doc_path.name
+        rel_doc = rel_doc.replace("|", "/")
 
-    block_hash = compute_ledger_block_hash(
-        next_num, timestamp_utc, prev_hash, git_sha, rel_doc, doc_sha, clean_summary
-    )
-
-    block_md = (
-        f"\n---\n\n"
-        f"## Block #{next_num}\n"
-        f"- `timestamp_utc`: `{timestamp_utc}`\n"
-        f"- `prev_hash`: `{prev_hash}`\n"
-        f"- `git_sha`: `{git_sha}`\n"
-        f"- `doc_path`: `{rel_doc}`\n"
-        f"- `doc_sha256`: `{doc_sha}`\n"
-        f"- `summary`: `{clean_summary}`\n"
-        f"- `block_hash`: `{block_hash}`\n"
-    )
-
-    if not ledger_path.is_file():
-        header = (
-            "# Trip Sitter Grounding Ledger\n\n"
-            "Append-only SHA-256 hash-chained log of resolved hallucinations and verified specs.\n"
+        block_hash = compute_ledger_block_hash(
+            next_num, timestamp_utc, prev_hash, git_sha, rel_doc, doc_sha, clean_summary
         )
-        ledger_path.parent.mkdir(parents=True, exist_ok=True)
-        ledger_path.write_text(header + block_md, encoding="utf-8")
-    else:
-        with ledger_path.open("a", encoding="utf-8") as handle:
-            handle.write(block_md)
+
+        block_md = (
+            f"\n---\n\n"
+            f"## Block #{next_num}\n"
+            f"- `timestamp_utc`: `{timestamp_utc}`\n"
+            f"- `prev_hash`: `{prev_hash}`\n"
+            f"- `git_sha`: `{git_sha}`\n"
+            f"- `doc_path`: `{rel_doc}`\n"
+            f"- `doc_sha256`: `{doc_sha}`\n"
+            f"- `summary`: `{clean_summary}`\n"
+            f"- `block_hash`: `{block_hash}`\n"
+        )
+
+        if not ledger_path.is_file():
+            header = (
+                "# Trip Sitter Grounding Ledger\n\n"
+                "Append-only SHA-256 hash-chained log of resolved hallucinations and verified specs.\n"
+            )
+            ledger_path.parent.mkdir(parents=True, exist_ok=True)
+            ledger_path.write_text(header + block_md, encoding="utf-8")
+        else:
+            with ledger_path.open("a", encoding="utf-8") as handle:
+                handle.write(block_md)
 
     return {
         "mode": "seal-block",
@@ -736,6 +796,22 @@ def seal_block(
         "doc_sha256": doc_sha,
         "block_hash": block_hash,
     }
+
+
+def _resolve_cli_path(raw: Path, repo_root: Path, *, must_exist: bool = True) -> Path:
+    if raw.is_absolute():
+        return raw.resolve()
+    cwd_candidate = (Path.cwd() / raw).resolve()
+    repo_candidate = (repo_root / raw).resolve()
+    if must_exist:
+        if cwd_candidate.exists():
+            return cwd_candidate
+        if repo_candidate.exists():
+            return repo_candidate
+        return repo_candidate
+    if Path.cwd().resolve() == repo_root.resolve():
+        return cwd_candidate
+    return repo_candidate
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -780,9 +856,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.strict:
         result = validate_strict(repo_root)
     elif args.audit_doc:
-        target = args.audit_doc if args.audit_doc.is_absolute() else (Path.cwd() / args.audit_doc)
+        target = _resolve_cli_path(args.audit_doc, repo_root, must_exist=True)
         result = audit_document(
-            target.resolve(),
+            target,
             repo_root,
             args.max_paragraph_words,
             ignore_globs=args.ignore_glob,
@@ -790,16 +866,12 @@ def main(argv: list[str] | None = None) -> int:
     elif args.seal_block:
         if not args.ledger or not args.doc or not args.summary:
             parser.error("--seal-block requires --ledger, --doc, and --summary")
-        ledger_p = args.ledger if args.ledger.is_absolute() else (Path.cwd() / args.ledger)
-        doc_p = args.doc if args.doc.is_absolute() else (Path.cwd() / args.doc)
-        result = seal_block(ledger_p.resolve(), doc_p.resolve(), args.summary, repo_root)
+        ledger_p = _resolve_cli_path(args.ledger, repo_root, must_exist=False)
+        doc_p = _resolve_cli_path(args.doc, repo_root, must_exist=True)
+        result = seal_block(ledger_p, doc_p, args.summary, repo_root)
     elif args.verify_ledger:
-        ledger_p = (
-            args.verify_ledger
-            if args.verify_ledger.is_absolute()
-            else (Path.cwd() / args.verify_ledger)
-        )
-        result = verify_ledger(ledger_p.resolve())
+        ledger_p = _resolve_cli_path(args.verify_ledger, repo_root, must_exist=True)
+        result = verify_ledger(ledger_p)
     else:
         parser.print_help()
         return 2

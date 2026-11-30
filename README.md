@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" width="440" height="84" alt="">
+  <img src="assets/banner.svg" width="440" height="84" alt="Trip Sitter — Two-Key Hallucination Grounding">
 </p>
 
 <p align="center">
@@ -8,10 +8,10 @@
 </p>
 
 <p align="center">
+  <a href="#quickstart">Quickstart</a> &ensp;·&ensp;
   <a href="#one-prompt-agent-setup">Agent Setup</a> &ensp;·&ensp;
   <a href="#slash-commands">Commands</a> &ensp;·&ensp;
   <a href="#the-five-blind-channels">Five Channels</a> &ensp;·&ensp;
-  <a href="#quickstart">Quickstart</a> &ensp;·&ensp;
   <a href="https://github.com/JimKrider/trip-sitter/wiki">Wiki</a> &ensp;·&ensp;
   <a href="https://github.com/JimKrider/trip-sitter/discussions">Discussions</a> &ensp;·&ensp;
   <a href="docs/ARCHITECTURE.md">Architecture</a> &ensp;·&ensp;
@@ -23,7 +23,7 @@
 
 ## How Two-Key Grounding Works
 
-Like `tree-sitter` parses syntax trees deterministically, **Trip Sitter** parses hallucinations deterministically. Long AI sessions drift into anchoring bias, invented file paths, nonexistent CLI flags, prompt-side mental math, and silent doc-vs-code divergence.
+Inspired by `tree-sitter`, **Trip Sitter** pairs a deterministic zero-LLM static gate (**Key 1**) with five context-isolated blind review channels (**Key 2**). Long AI sessions drift into anchoring bias, invented file paths, nonexistent CLI flags, prompt-side mental math, and silent doc-vs-code divergence.
 
 | Layer | Role | Context | Responsibility |
 | :--- | :--- | :--- | :--- |
@@ -59,7 +59,7 @@ Every `SKILL.md` stays compact (`<= 8,192 B` enforced in CI) by loading detailed
 | **4. OPS** | [trip-ops](agents/trip-ops.md) | You Aren't Gonna Need It (YAGNI) over-engineering, auth/trust boundary gaps, unmade decisions punted to builders, multi-writer cadence collisions, cost/quota ceilings, and missing rollback plans. |
 | **5. SYNC** | [trip-sync](agents/trip-sync.md) | Cross-surface reality drift across docs, manifests, tests, CI workflows, configs, and downstream consumers. |
 
-Supporting specialists: [trip-sitter](agents/trip-sitter.md) (Two-Key synthesizer), [trip-paradox](agents/trip-paradox.md) (TRIZ systematic contradiction solver), and [trip-builder](agents/trip-builder.md) (isolated Git-worktree foreman).
+Supporting specialists: [trip-sitter](agents/trip-sitter.md) (Two-Key synthesizer), [trip-paradox](agents/trip-paradox.md) (TRIZ — Theory of Inventive Problem Solving — systematic contradiction solver), and [trip-builder](agents/trip-builder.md) (isolated Git-worktree foreman).
 
 ---
 
@@ -78,100 +78,122 @@ KEY 2 (Blind Panel): 5/5 Reported (0 NOT_RUN) | 6 BLOCKER | 2 MAJOR | 0 NIT
 ... (plus 3 more BLOCKER and 2 MAJOR findings; see full sample report below)
 ```
 
-See the full live demo: [examples/flawed_system_spec.md](examples/flawed_system_spec.md) and [examples/sample_trip_check_report.md](examples/sample_trip_check_report.md).
+Inspect the intentionally sabotaged benchmark fixture ([examples/flawed_system_spec.md](examples/flawed_system_spec.md), `13` planted defects) and its reference audit output ([examples/sample_trip_check_report.md](examples/sample_trip_check_report.md)).
 
-**Live Audit Telemetry (`As_Of: 2026-11-30T13:55:00Z`)**: Across `28` `/trip-check` runs on `19` unique engineering specs and architecture docs (`168` total Key 1 + Key 2 channel runs), Trip Sitter caught `109` deduplicated `BLOCKER`, `151` `MAJOR`, and `171` `NIT` findings — blocking `24` `HALLUCINATING -- NO-GO` drafts before clearing `4` `GROUNDED -- TWO-KEY GO` releases.
+**Live Audit Telemetry (`As_Of: 2026-11-30T13:55:00Z`, [summary JSON](evals/production_telemetry_summary.json))**: Across `28` `/trip-check` runs on `19` unique production engineering and quantitative specs (`168` total Key 1 + Key 2 channel runs), Trip Sitter caught `109` deduplicated `BLOCKER`, `151` `MAJOR`, and `171` `NIT` findings — blocking `24` `HALLUCINATING -- NO-GO` drafts before clearing `4` `GROUNDED -- TWO-KEY GO` releases.
 
 ---
 
 ## Quickstart
 
-**Prerequisites**: `Python 3.9+` and `git` (zero third-party Python packages required).
+**Prerequisites**: `Python 3.9+` and `git` (zero third-party Python packages, zero accounts required for local CLI & agent use).
 
-### One-Prompt Agent Setup
-Paste this prompt into **Antigravity, Gemini CLI, Claude Code, Cursor, or any coding agent** to install Trip Sitter, wire up your 4-tab Google Sheet for runs & evals, and verify everything end-to-end:
+### 30-Second Local Tryout (Zero Accounts / Zero Dependencies)
+```bash
+git clone https://github.com/JimKrider/trip-sitter.git
+cd trip-sitter
 
-```text
-Set up Trip Sitter (https://github.com/JimKrider/trip-sitter) for my workspace
-and connect my audit & eval telemetry spreadsheet.
+# 1. Run Key 1 against the intentionally flawed spec (exits 1, catches all 5 Key 1 bugs):
+python3 scripts/grounding_check.py --audit-doc examples/flawed_system_spec.md
 
-Before running commands, ask me only for anything not yet specified:
-1. Which surface(s) I want configured: Antigravity (local or Cloud Remote
-   Project), Gemini CLI, or Gemini Web / Gems / NotebookLM.
-2. My preferred Google Sheet sync transport:
-   - Universal Apps Script Webhook (recommended; works everywhere via
-     scripts/trip_sitter_sheet_webhook.gs),
-   - Direct Google Sheets REST v4 (TRIP_SITTER_GOOGLE_TOKEN or gcloud ADC),
-   - Antigravity gsheets plugin, or
-   - Local JSONL only (.tripsitter/runs.jsonl & .tripsitter/evals.jsonl).
+# 2. Score both Key 1 (5/5) and Key 2 (6/6 Blockers, 0% FDR) against the benchmark suite:
+python3 scripts/telemetry_ledger.py --score-eval \
+  --report-file examples/sample_trip_check_report.md --json
 
-Then execute these steps cleanly and verify each one:
-1. Install or attach JimKrider/trip-sitter for my chosen surface (agy plugin
-   install, gemini extensions install, Cloud Remote Project GitHub resource,
-   or gemini-sync/ bundle).
-2. Add .tripsitter/, .tripsitter.json, trip_check_report.md,
-   trip_drift_report.md, and concepts_brief.md to my working repo's .gitignore
-   so private Sheet/Webhook URLs and reports are never committed; create
-   .tripsitterignore if my docs reference untracked runtime state files.
-3. If I chose Apps Script Webhook, print scripts/trip_sitter_sheet_webhook.gs
-   and wait for me to paste it into Extensions > Apps Script -> Deploy as Web
-   App and reply with my https://script.google.com/macros/s/.../exec URL.
-4. Link my destination and bootstrap all 4 tabs (00_Summary_Dashboard,
-   Trip_Sitter_Runs, Channel_Breakdown, Eval_Calibration) using:
-   python3 <trip-sitter>/scripts/telemetry_ledger.py \
-     --link-webhook "<URL>" --scope global --bootstrap-tabs
-   (or --link-sheet "<GOOGLE_SHEET_URL>" --scope global --bootstrap-tabs for
-   REST v4 / gsheets; in Cloud/CI, instruct me to set TRIP_SITTER_WEBHOOK_URL
-   or TRIP_SITTER_SHEET_ID as an environment secret).
-5. Verify everything end-to-end:
-   - Run:
-     python3 <trip-sitter>/scripts/grounding_check.py --strict
-   - Score benchmark recall (expect 5/5 Key 1 and 6/6 Key 2 Blocker recall):
-     python3 <trip-sitter>/scripts/telemetry_ledger.py --score-eval \
-       --report-file <trip-sitter>/examples/sample_trip_check_report.md --json
-   - Log a verification eval row:
-     python3 <trip-sitter>/scripts/telemetry_ledger.py --append-eval \
-       --model-id "<active-model>" --environment "<surface>" \
-       --report-file <trip-sitter>/examples/sample_trip_check_report.md
-   - Print redacted --show-config and --summary confirming SYNCED status
-     (never print unredacted Sheet IDs or secrets).
+# 3. Validate the repository's own manifests, skill byte caps, links, and 17+ unit tests:
+python3 scripts/grounding_check.py --strict
+python3 -m unittest discover -s tests -v
 ```
 
-### Antigravity Cloud / Remote Projects
-Trip Sitter ships `.agents/skills.json` and `.agents/agents.json` at the repo root for zero-duplication discovery.
+### Install for Your Agent or CLI
+
+#### Claude Code, Cursor & Generic Coding Agents
+Clone `JimKrider/trip-sitter` alongside your project (or add it as a Git submodule under `tools/trip-sitter`):
+```bash
+git clone https://github.com/JimKrider/trip-sitter.git ~/.local/share/trip-sitter
+# Optional for Claude Code custom subagents:
+mkdir -p .claude/agents && cp ~/.local/share/trip-sitter/agents/*.md .claude/agents/
+```
+Point your agent at `~/.local/share/trip-sitter/skills/trip-check/SKILL.md` (and `scripts/grounding_check.py --audit-doc <spec> --repo-root .`) to run Key 1 + five parallel read-only subagents (`trip-quant`, `trip-proof`, `trip-docs`, `trip-ops`, `trip-sync`).
+
+#### Antigravity Cloud / Remote Projects
+Trip Sitter ships `.agents/skills.json`, `.agents/agents.json`, and an auto-synced `.agents/skills/*/SKILL.md` mirror at the repo root for native [Google Antigravity](https://antigravity.google.com) Cloud discovery:
 1. Open your Remote Project and go to **Project Settings > Resources > Add Resource > GitHub**.
 2. Attach **`JimKrider/trip-sitter`** alongside your working repository.
-3. Start a remote conversation — all 7 `/trip-*` commands and 8 subagents load automatically.
+3. Start a remote conversation — all 7 `trip-*` skills and 8 subagents load automatically.
 
-### Antigravity CLI (`agy`) & App (Local)
+#### Antigravity CLI (`agy`) & App (Local)
 ```bash
 agy plugin install https://github.com/JimKrider/trip-sitter
 ```
 
-### Gemini CLI Extension
-Trip Sitter ships root [gemini-extension.json](gemini-extension.json), [GEMINI.md](GEMINI.md), `skills/`, and `commands/*.toml` for native Gemini CLI installation:
+#### Gemini CLI Extension
+Trip Sitter ships root [gemini-extension.json](gemini-extension.json), [GEMINI.md](GEMINI.md), `skills/`, and `commands/*.toml` for native [Gemini CLI](https://github.com/google-gemini/gemini-cli) installation:
 ```bash
 gemini extensions install https://github.com/JimKrider/trip-sitter
 # Pull upstream updates later:
 gemini extensions update trip-sitter
 ```
 
-### Gemini Web, Gems, NotebookLM & Google Drive (Zero-MCP Sync Folder)
+#### Gemini Web, Gems, NotebookLM & Google Drive (Zero-MCP Sync Folder)
 No Model Context Protocol (MCP) server is required. The [gemini-sync/](gemini-sync/SYNC_MANIFEST.md) folder exports every Trip Sitter agent, skill, standard, optional domain pack, `GEMINI.md` context, and architecture doc as flat `.md` files with canonical GitHub backlinks and `Source SHA-256` headers:
-1. Download `gemini-sync/` from the repository (or download `trip-sitter-gemini-sync.zip` from [Key 1 CI](https://github.com/JimKrider/trip-sitter/actions/workflows/trip-sitter-ci.yml), which also bundles `sync_gemini_bundle.py`).
+1. Download `gemini-sync/` from this repository (or build a standalone archive locally via `python3 scripts/sync_gemini_bundle.py --zip dist/trip-sitter-gemini-sync.zip`).
 2. Upload the `.md` files into a **Gemini Gem**, **NotebookLM**, or **Google Drive** folder, and paste [00_TRIP_SITTER_GEM_INSTRUCTIONS.md](gemini-sync/00_TRIP_SITTER_GEM_INSTRUCTIONS.md) as the Gem instructions.
-3. Note that browser surfaces operate in **single-context 5-lens advisory mode** (`Key 1` and isolated `Key 2` subagents = `NOT_RUN`); pair with local/CI `grounding_check.py` before granting `GROUNDED -- TWO-KEY GO`.
+3. Browser surfaces operate in **single-context 5-lens advisory mode** (`Key 1` and isolated `Key 2` subagents = `NOT_RUN`, capped at `DRIFTING -- REVISE`); pair with local/CI `grounding_check.py` before granting `GROUNDED -- TWO-KEY GO`.
 4. Check drift against `main` anytime via [sync_manifest.json](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/gemini-sync/sync_manifest.json) or:
 ```bash
-python3 sync_gemini_bundle.py --check-remote --bundle-dir /path/to/gemini-sync
+python3 scripts/sync_gemini_bundle.py --check-remote --bundle-dir gemini-sync
 ```
 
-### Run Key 1 Deterministic Checks Locally
-Clone the repo (or invoke scripts from `~/.gemini/config/plugins/trip-sitter/scripts/` when installed locally):
-```bash
-# Strict plugin, manifest, link, byte-budget, and hygiene check:
-python3 scripts/grounding_check.py --strict
+### One-Prompt Agent Setup
+Paste this prompt into **Claude Code, Cursor, Antigravity, Gemini CLI, or any coding agent** to install Trip Sitter and optionally wire up a 4-tab Google Sheet for runs & evals:
 
+```text
+Set up Trip Sitter (https://github.com/JimKrider/trip-sitter) for my workspace
+and configure audit & eval telemetry.
+
+Before running commands, ask me only for anything not yet specified:
+1. Which surface(s) I want configured: Claude Code / Cursor (local clone +
+   .claude/agents), Antigravity (local or Cloud Remote Project), Gemini CLI,
+   or Gemini Web / Gems / NotebookLM.
+2. My preferred telemetry mode:
+   - Local JSONL only (.tripsitter/runs.jsonl & .tripsitter/evals.jsonl),
+   - Universal Apps Script Webhook (scripts/trip_sitter_sheet_webhook.gs),
+   - Direct Google Sheets REST v4 (TRIP_SITTER_GOOGLE_TOKEN or gcloud ADC), or
+   - Antigravity gsheets plugin.
+
+Then execute these steps cleanly and verify each one:
+1. Install or attach JimKrider/trip-sitter for my chosen surface (git clone,
+   agy plugin install, gemini extensions install, Cloud Remote Project GitHub
+   resource, or gemini-sync/ bundle).
+2. Add .env, .env.*, .tripsitter/, .tripsitter.json, trip_check_report.md,
+   trip_drift_report.md, concepts_brief.md, and design_spec.md to my working
+   repo's .gitignore; create .tripsitterignore if my docs cite untracked
+   runtime state files.
+3. If I chose Apps Script Webhook, print scripts/trip_sitter_sheet_webhook.gs
+   and wait for me to paste it into Extensions > Apps Script -> Deploy as Web
+   App (Execute as: Me, Who has access: Anyone; optional Script Property
+   TRIP_SITTER_WEBHOOK_SECRET) and reply with my .../exec URL.
+4. If linking Google Sheets, bootstrap all 4 tabs (00_Summary_Dashboard,
+   Trip_Sitter_Runs, Channel_Breakdown, Eval_Calibration) using:
+   python3 <trip-sitter>/scripts/telemetry_ledger.py \
+     --link-webhook "<URL>" --scope global --bootstrap-tabs
+   (or --link-sheet "<GOOGLE_SHEET_URL>" --scope global --bootstrap-tabs for
+   REST v4 / gsheets; in Cloud/CI, set TRIP_SITTER_WEBHOOK_URL or
+   TRIP_SITTER_SHEET_ID as an environment secret).
+5. Verify everything end-to-end from my working repo:
+   - Run:
+     python3 <trip-sitter>/scripts/grounding_check.py --strict
+   - Score benchmark recall (expect 5/5 Key 1, 6/6 Key 2 Blockers, 0% FDR):
+     python3 <trip-sitter>/scripts/telemetry_ledger.py --score-eval \
+       --report-file <trip-sitter>/examples/sample_trip_check_report.md --json
+   - Print redacted --show-config and --summary (never print unredacted Sheet
+     IDs, webhook URLs, or secrets).
+```
+
+### Run Key 1 & Seal SHA-256 Ledger Blocks Locally
+Invoke scripts from a clone (or `~/.gemini/config/plugins/trip-sitter/scripts/` for `agy` / `~/.gemini/extensions/trip-sitter/scripts/` for `gemini` CLI):
+```bash
 # Audit any Markdown spec or doc deterministically (--repo-root defaults to cwd):
 python3 scripts/grounding_check.py \
   --audit-doc docs/ARCHITECTURE.md --ignore-glob "tmp/*"
@@ -184,29 +206,29 @@ python3 scripts/grounding_check.py --seal-block \
 python3 scripts/grounding_check.py --verify-ledger GROUNDING_LEDGER.md
 ```
 
-### Stream Runs & Evals to Your Google Sheet (All Surfaces)
-Track `/trip-check` verdicts, per-channel catch rates, and `evals/planted_hallucinations.json` recall/FDR across **Antigravity, Gemini CLI, local terminals, CI, and Gemini Web/Gems** with zero hardcoded Sheet IDs:
+### Optional: Stream Runs & Evals to Your Google Sheet
+Track `/trip-check` verdicts, per-channel catch rates, and `evals/planted_hallucinations.json` Recall and False Discovery Rate (`FDR`) across **Claude Code, Cursor, Antigravity, Gemini CLI, local terminals, CI, and Gemini Web/Gems** with zero hardcoded Sheet IDs:
 
-1. **Universal Webhook (Recommended — works in every terminal, Gemini CLI, Cloud, and CI with zero GCP OAuth setup)**:
-   - Open a blank Google Sheet -> **Extensions > Apps Script**, paste [scripts/trip_sitter_sheet_webhook.gs](scripts/trip_sitter_sheet_webhook.gs), click **Deploy > New deployment > Web app** (`Execute as: Me`), and copy the `https://script.google.com/macros/s/.../exec` URL.
+1. **Universal Webhook (Works in every terminal, CLI, Cloud container, and CI with zero Google Cloud Platform (`GCP`) OAuth setup)**:
+   - Open a blank Google Sheet -> **Extensions > Apps Script**, paste [scripts/trip_sitter_sheet_webhook.gs](scripts/trip_sitter_sheet_webhook.gs), optionally set `TRIP_SITTER_WEBHOOK_SECRET` under **Project Settings > Script properties** (and export the matching env var locally/in CI), click **Deploy > New deployment > Web app** (`Execute as: Me`, `Who has access: Anyone`), and copy the `https://script.google.com/macros/s/.../exec` URL.
    - Link and bootstrap all 4 tabs (`00_Summary_Dashboard`, `Trip_Sitter_Runs`, `Channel_Breakdown`, `Eval_Calibration`):
    ```bash
    python3 scripts/telemetry_ledger.py \
      --link-webhook "<YOUR_WEB_APP_URL>" --scope global --bootstrap-tabs
    ```
 2. **Direct Google Sheets REST v4 or Antigravity `gsheets` Plugin**:
-   - In Antigravity agent sessions with the `gsheets` plugin enabled, or in any shell with `TRIP_SITTER_GOOGLE_TOKEN` / `gcloud auth application-default login`, link a Sheet URL directly:
+   - In Antigravity agent sessions with `gsheets` enabled, or in any shell with `TRIP_SITTER_GOOGLE_TOKEN` or `gcloud` Application Default Credentials (`ADC`) (`gcloud auth application-default login`), link a Sheet URL directly:
    ```bash
    python3 scripts/telemetry_ledger.py \
      --link-sheet "https://docs.google.com/spreadsheets/d/<YOUR_SHEET_ID>/edit" \
      --scope global --bootstrap-tabs
    ```
    *(In ephemeral Cloud Remote Projects or CI, set `TRIP_SITTER_WEBHOOK_URL` or `TRIP_SITTER_SHEET_ID` as an environment secret instead of `--scope global`.)*
-3. **Score & Stream Evals, Inspect Summary, or Replay Offline Runs**:
+3. **Score & Stream Live Model Evals, Inspect Summary, or Replay Offline Runs**:
    ```bash
    python3 scripts/telemetry_ledger.py --append-eval \
      --model-id "<model>" --environment local \
-     --report-file examples/sample_trip_check_report.md
+     --report-file trip_check_report.md
    python3 scripts/telemetry_ledger.py --summary
    python3 scripts/telemetry_ledger.py --sync-pending
    ```
@@ -216,9 +238,9 @@ Track `/trip-check` verdicts, per-channel catch rates, and `evals/planted_halluc
 ## Architecture, Standards & Attribution
 
 - Guides & onboarding: [Trip Sitter Wiki](https://github.com/JimKrider/trip-sitter/wiki) (Cloud/Local Quickstart, Gemini Sync & CLI, Domain Packs, Calibration, Telemetry & Sheet Linking)
-- Feedback & roadmap: [GitHub Discussions](https://github.com/JimKrider/trip-sitter/discussions)
+- Feedback & roadmap: [GitHub Discussions](https://github.com/JimKrider/trip-sitter/discussions) and [CONTRIBUTING.md](CONTRIBUTING.md)
 - System architecture, Key 1 invariants, and SHA-256 ledger math: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- Planted-hallucination benchmark suite: [evals/README.md](evals/README.md) and [evals/planted_hallucinations.json](evals/planted_hallucinations.json)
+- Planted-hallucination benchmark & telemetry suite: [evals/README.md](evals/README.md), [evals/planted_hallucinations.json](evals/planted_hallucinations.json), and [evals/production_telemetry_summary.json](evals/production_telemetry_summary.json)
 - Universal standards: [architecture-spec.md](resources/standards/architecture-spec.md), [quantitative-spec.md](resources/standards/quantitative-spec.md), [implementation-plan.md](resources/standards/implementation-plan.md), [grounding-ledger.md](resources/standards/grounding-ledger.md)
 - Optional domain packs: [packs/finance-crypto.md](resources/standards/packs/finance-crypto.md)
 - License: [Apache 2.0](LICENSE) (see [NOTICE](NOTICE) for architectural inspiration attribution to the Elephant-Goldfish isolated-review paradigm — pairing a context-full author with zero-history blind reviewers).

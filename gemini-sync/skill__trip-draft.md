@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: skills/trip-draft/SKILL.md
-source_sha256: 2e089c46983470b7f00cde5a0a08fad2977045ea34b6e0eeebf0fc8131679c98
+source_sha256: 162cb0e9fea8e43973d80e9c41c4385bb935b767ee30bae65d458b29af04feb5
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-draft/SKILL.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-draft/SKILL.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [skills/trip-draft/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-draft/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-draft/SKILL.md) | **Source SHA-256**: `2e089c46983470b7` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [skills/trip-draft/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-draft/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-draft/SKILL.md) | **Source SHA-256**: `162cb0e9fea8e439` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-draft
@@ -40,5 +40,5 @@ Every section of `design_spec.md` must obey:
 Draft `design_spec.md` iteratively in logical blocks (Overview & Non-Goals -> Data/Model Contracts & Provenance -> Architecture, Security & Ownership -> Verification & Rollback), pausing briefly after major trade-offs for user alignment.
 
 ### Step 4: Self-Run Key 1 Pre-Check & Handoff
-1. Run `python3 scripts/grounding_check.py --audit-doc design_spec.md` (using the plugin root path if mounted remotely) and fix any deterministic Key 1 failures immediately.
+1. Run `python3 <plugin-root>/scripts/grounding_check.py --audit-doc design_spec.md --repo-root <target-repo>` (`../../scripts/grounding_check.py` relative to this skill) and fix any deterministic Key 1 failures immediately.
 2. Hand back the file link and recommend running `/trip-check design_spec.md` to execute the blind 5-channel audit.

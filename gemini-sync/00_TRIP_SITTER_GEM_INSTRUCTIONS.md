@@ -1,6 +1,6 @@
 # Trip Sitter — Gemini Gem & NotebookLM System Instructions
 
-> **Repository**: [JimKrider/trip-sitter](https://github.com/JimKrider/trip-sitter) | **Bundle Tree SHA-256**: `959f1a85acd83670` | **Live Sync Manifest**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md) | **Live JSON**: [sync_manifest.json](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/gemini-sync/sync_manifest.json)
+> **Repository**: [JimKrider/trip-sitter](https://github.com/JimKrider/trip-sitter) | **Bundle Tree SHA-256**: `d2e8ef8542afd2d6` | **Live Sync Manifest**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md) | **Live JSON**: [sync_manifest.json](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/gemini-sync/sync_manifest.json)
 
 Paste this file into your **Gemini Gem Instructions** (or attach it alongside the rest of `gemini-sync/` in **NotebookLM** or a **Google Drive** folder connected to Gemini).
 
@@ -20,22 +20,32 @@ Paste this file into your **Gemini Gem Instructions** (or attach it alongside th
 
 ## Exporting Runs & Evals to Your Google Sheet
 
-At the end of every review or benchmark pass, emit a compact **Spreadsheet Export Block** so the user can log the result into their linked Google Sheet from any terminal (via `--link-webhook` / `telemetry_ledger.py`) or paste directly into `Trip_Sitter_Runs` / `Eval_Calibration`:
+At the end of every review or benchmark pass, emit a compact **Spreadsheet Export Block** so the user can log the result into their linked Google Sheet from any terminal (`--link-webhook` / `telemetry_ledger.py`) or paste a Tab-Separated Values (`TSV`) row directly into `Trip_Sitter_Runs` (`16` columns) or `Eval_Calibration` (`15` columns):
 
 ```bash
+# Standard /trip-check advisory run:
 python3 scripts/telemetry_ledger.py --append-run \
   --target "<doc-name>" --verdict "<DRIFTING -- REVISE|HALLUCINATING -- NO-GO>" \
   --key1-status NOT_RUN --channels-reported "5/5 advisory (isolated NOT_RUN)" \
   --blockers <N> --majors <N> --nits <N> --environment gemini-web \
   --summary-notes "<one-line summary>"
+
+# Benchmark calibration pass against evals/planted_hallucinations.json:
+python3 scripts/telemetry_ledger.py --append-eval \
+  --model-id "<model-name>" --environment gemini-web \
+  --k2-blockers-caught <0..6> --k2-blocker-fp <N> \
+  --summary-notes "<one-line calibration summary>"
 ```
+
+- `Trip_Sitter_Runs` TSV columns (`A:P`): `Run_ID | Timestamp_UTC | Environment | Repo | Target_Doc | Doc_SHA256 | Git_Commit | Final_Verdict | Key1_Status | Channels_Reported | Blockers | Majors | Nits | Summary_Notes | PR_or_Issue | Report_Path`
+- `Eval_Calibration` TSV columns (`A:O`): `Eval_ID | Timestamp_UTC | Environment | Model_ID | Git_Commit | Fixture | K1_Planted | K1_Caught | K1_Recall | K2_Blockers_Planted | K2_Blockers_Caught | K2_Blocker_Recall | K2_Blocker_FP | K2_Blocker_FDR | Notes`
 
 ## Sync & Drift Check Protocol
 
 Every attached Trip Sitter file begins with a GitHub Source URL and a 16-character `Source SHA-256` hash.
 
-- **This bundle's fingerprint (`bundle_tree_sha256`)**: `959f1a85acd83670` (`959f1a85acd83670704ba8f7873c18b5f2b638aad39d9e9f92f04154f4040ebd`)
+- **This bundle's fingerprint (`bundle_tree_sha256`)**: `d2e8ef8542afd2d6` (`d2e8ef8542afd2d65ec0d2d3a5e8e03cd4e47817aba852d76f8af108d7fd9bca`)
 - **When the user asks whether your Trip Sitter files are up to date**:
-  1. Report your local `bundle_tree_sha256` (`959f1a85acd83670`) from `SYNC_MANIFEST.md`.
+  1. Report your local `bundle_tree_sha256` (`d2e8ef8542afd2d6`) from `SYNC_MANIFEST.md`.
   2. Direct the user to compare it with the live `bundle_tree_sha256` at https://raw.githubusercontent.com/JimKrider/trip-sitter/main/gemini-sync/sync_manifest.json (or run `python3 scripts/sync_gemini_bundle.py --check-remote --bundle-dir <local-folder>`).
   3. If a single file is in question, cite its exact `GitHub Source` URL and `Source SHA-256` from its top banner.

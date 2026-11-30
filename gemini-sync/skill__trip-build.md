@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: skills/trip-build/SKILL.md
-source_sha256: fcd274fe47a965864a2d43b7d401f311012e7ff2c77effee8a9f506d6ca4afa9
+source_sha256: 113d1e373a766cb1ead9636a872fbf2ecd76f913c0ebb8509c5307e2b24eca2e
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-build/SKILL.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-build/SKILL.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [skills/trip-build/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-build/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-build/SKILL.md) | **Source SHA-256**: `fcd274fe47a96586` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [skills/trip-build/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-build/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-build/SKILL.md) | **Source SHA-256**: `113d1e373a766cb1` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-build
@@ -24,7 +24,7 @@ Run this skill only after a specification or implementation plan has passed `/tr
 ## Execution Protocol
 
 ### Step 1: Verify Two-Key Pre-Flight
-1. Confirm `PlanFile` passes Key 1 (`python3 scripts/grounding_check.py --audit-doc <PlanFile>`).
+1. Confirm `PlanFile` passes Key 1 (`python3 <plugin-root>/scripts/grounding_check.py --audit-doc <PlanFile> --repo-root <target-repo>`).
 2. Confirm zero unresolved `BLOCKER` findings remain from `trip_check_report.md` (unless the user explicitly waives them).
 
 ### Step 2: Partition Into `0%`-Overlap Slices

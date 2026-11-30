@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: skills/trip-map/SKILL.md
-source_sha256: 6fde8c299cdc291aec43cab26abd4b59cc3d5495e87f9f16457cfa44a5253500
+source_sha256: 1e36a54f296bfa83f68c1ed6a7780b7ac7e987df7d279c44fb2b73cb3fd9f274
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-map/SKILL.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-map/SKILL.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [skills/trip-map/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-map/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-map/SKILL.md) | **Source SHA-256**: `6fde8c299cdc291a` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [skills/trip-map/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-map/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-map/SKILL.md) | **Source SHA-256**: `1e36a54f296bfa83` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-map
@@ -37,4 +37,4 @@ Every generated or updated directory `README.md` must document strictly four sec
 4. **Verification Commands**: Exact copy-paste test and linter commands that validate the directory.
 
 ### Step 3: Key 1 Verification & Handoff
-Run `python3 scripts/grounding_check.py --audit-doc <README.md>` on every generated blueprint to guarantee zero broken relative links, zero `TBD` stubs, and clean formatting, then report the updated file index.
+Run `python3 <plugin-root>/scripts/grounding_check.py --audit-doc <README.md> --repo-root <target-repo>` (`../../scripts/grounding_check.py` relative to this skill) on every generated blueprint to guarantee zero broken relative links, zero `TBD` stubs, and clean formatting, then report the updated file index.

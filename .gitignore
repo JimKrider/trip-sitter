@@ -8,8 +8,11 @@ venv/
 *.egg-info/
 .worktrees/
 dist/
+.env
+.env.*
 .tripsitter/
 .tripsitter.json
 trip_check_report.md
 trip_drift_report.md
 concepts_brief.md
+design_spec.md

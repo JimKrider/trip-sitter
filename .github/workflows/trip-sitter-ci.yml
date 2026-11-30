@@ -16,42 +16,63 @@ concurrency:
 
 jobs:
   grounding-gate:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            python-version: "3.9"
+          - os: ubuntu-latest
+            python-version: "3.12"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Set up Python
+      - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "${{ matrix.python-version }}"
 
       - name: Run Key 1 strict plugin & hygiene gate
         run: python3 scripts/grounding_check.py --strict
 
-      - name: Verify Gemini sync bundle has zero drift
+      - name: Verify Gemini sync bundle & Cloud skills mirror parity
         run: python3 scripts/sync_gemini_bundle.py --verify
 
-      - name: Audit architecture, README, GEMINI, and evals docs
+      - name: Audit documentation and domain standards
         run: |
           python3 scripts/grounding_check.py --audit-doc docs/ARCHITECTURE.md
           python3 scripts/grounding_check.py --audit-doc README.md
           python3 scripts/grounding_check.py --audit-doc GEMINI.md
+          python3 scripts/grounding_check.py --audit-doc CONTRIBUTING.md
           python3 scripts/grounding_check.py --audit-doc evals/README.md
+          for std in resources/standards/*.md resources/standards/packs/*.md; do
+            python3 scripts/grounding_check.py --audit-doc "$std"
+          done
 
-      - name: Verify Key 1 benchmark eval recall (5/5)
-        run: python3 scripts/telemetry_ledger.py --score-eval --json
+      - name: Verify Key 1 + Key 2 benchmark eval scoring (5/5 & 6/6)
+        run: |
+          python3 scripts/telemetry_ledger.py --score-eval \
+            --report-file examples/sample_trip_check_report.md --json
 
       - name: Run unit, sync, telemetry, & ledger tamper-detection tests
         run: python3 -m unittest discover -s tests -v
 
-      - name: Package downloadable Gemini sync zip artifact
-        run: python3 scripts/sync_gemini_bundle.py --zip dist/trip-sitter-gemini-sync.zip
+      - name: Stage unpacked Gemini sync artifact (Python 3.12 non-PR runs)
+        if: matrix.python-version == '3.12' && github.event_name != 'pull_request'
+        run: |
+          mkdir -p dist/artifact
+          cp -r gemini-sync dist/artifact/gemini-sync
+          cp scripts/sync_gemini_bundle.py dist/artifact/sync_gemini_bundle.py
 
       - name: Upload Gemini sync bundle artifact
+        if: matrix.python-version == '3.12' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: trip-sitter-gemini-sync
-          path: dist/trip-sitter-gemini-sync.zip
+          path: dist/artifact/
           retention-days: 30

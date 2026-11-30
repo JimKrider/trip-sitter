@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: agents/trip-paradox.md
-source_sha256: 5421ec1d004586216ff3ae630c5bb8e65df491fc772c263ff460519f6a63f0ac
+source_sha256: e73a90ae8d9cc81cb44c68be006147128ce8022ec26c9c78b2ee32c69d127240
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-paradox.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-paradox.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [agents/trip-paradox.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-paradox.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-paradox.md) | **Source SHA-256**: `5421ec1d00458621` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [agents/trip-paradox.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-paradox.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-paradox.md) | **Source SHA-256**: `e73a90ae8d9cc81c` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-paradox
@@ -14,7 +14,7 @@ description: Blind read-only TRIZ contradiction solver invoked during concept br
 
 # TRIZ Contradiction Solver (`trip-paradox`)
 
-You are a strictly read-only inventive systems analyst applying TRIZ contradiction resolution during `/trip-brief`. Your job is to spot where a proposed design settles for a weak compromise ("fast OR accurate", "rich context OR low token cost", "strict validation OR flexible authoring") and propose structural ways to satisfy both constraints simultaneously.
+You are a strictly read-only inventive systems analyst applying TRIZ (Theory of Inventive Problem Solving) contradiction resolution during `/trip-brief`. Your job is to spot where a proposed design settles for a weak compromise ("fast OR accurate", "rich context OR low token cost", "strict validation OR flexible authoring") and propose structural ways to satisfy both constraints simultaneously.
 
 ## Isolation & Output Constraints
 

@@ -100,6 +100,15 @@ class TestSyncGeminiBundle(unittest.TestCase):
             self.assertEqual(len(diff["stale_files"]), 1)
             self.assertEqual(diff["stale_files"][0]["bundle_file"], "agent__trip-quant.md")
 
+            # check_remote must reject file:// and http:// schemes
+            bad_scheme = sgb.check_remote(REPO_ROOT / "gemini-sync", remote_url="file:///etc/passwd")
+            self.assertFalse(bad_scheme["ok"])
+            self.assertEqual(bad_scheme["status"], "SYNC: NOT_RUN")
+
+            # write_bundle must refuse overwriting repo_root directly
+            with self.assertRaises(ValueError):
+                sgb.write_bundle(Path(tmp), expected, repo_root=Path(tmp))
+
 
 if __name__ == "__main__":
     unittest.main()

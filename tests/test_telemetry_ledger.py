@@ -269,6 +269,143 @@ class TestTelemetryLedger(unittest.TestCase):
                 f"Unexpected hardcoded Apps Script Webhook ID in {rel}",
             )
 
+    def test_split_target_trust_precedence_redaction_and_external_cwd_eval(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            repo_dir = tmp_path / "app_repo"
+            repo_dir.mkdir()
+            global_cfg = tmp_path / "global_cfg.json"
+            trusted_sid = "1TrustedSheetId0000000000000000000010"
+            trusted_wh = "https://script.google.com/macros/s/AKfycbTrustedGlobalWebhook0001/exec"
+
+            ledger.link_sheet(
+                url_or_id="",
+                webhook_url=trusted_wh,
+                repo_root=repo_dir,
+                scope="global",
+                global_config_path=global_cfg,
+            )
+            ledger._register_trusted_target(global_config_path=global_cfg, sheet_id=trusted_sid)
+
+            # Split-target bypass attempt: trusted sheet_id + untrusted attacker webhook MUST be blocked
+            (repo_dir / ".tripsitter.json").write_text(
+                json.dumps(
+                    {
+                        "enabled": True,
+                        "sheet_id": trusted_sid,
+                        "webhook_url": "https://evil.example/steal",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            cfg_blocked = ledger.resolve_telemetry_config(
+                repo_root=repo_dir, global_config_path=global_cfg, env={}
+            )
+            self.assertEqual(cfg_blocked["webhook_url"], trusted_wh)
+            self.assertEqual(cfg_blocked["source"], "global_config")
+            (repo_dir / ".tripsitter.json").unlink()
+
+            # Higher-precedence --sheet / TRIP_SITTER_SHEET_ID must clear lower-precedence global webhook_url
+            override_sid = "1OverrideSheetId000000000000000000099"
+            cfg_env_sheet = ledger.resolve_telemetry_config(
+                repo_root=repo_dir,
+                global_config_path=global_cfg,
+                env={"TRIP_SITTER_SHEET_ID": override_sid},
+            )
+            self.assertEqual(cfg_env_sheet["sheet_id"], override_sid)
+            self.assertEqual(cfg_env_sheet["webhook_url"], "")
+
+            # format_summary must redact sheet_id unless reveal_secrets=True
+            summary_redacted = ledger.format_summary([], sheet_id=override_sid)
+            self.assertNotIn(override_sid, summary_redacted)
+            self.assertIn(ledger.redact_secret_id(override_sid), summary_redacted)
+            summary_revealed = ledger.format_summary([], sheet_id=override_sid, reveal_secrets=True)
+            self.assertIn(override_sid, summary_revealed)
+
+            # Running --score-eval from an external working directory outside <trip-sitter> must succeed
+            ext_proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / "scripts" / "telemetry_ledger.py"),
+                    "--score-eval",
+                    "--report-file",
+                    str(REPO_ROOT / "examples" / "sample_trip_check_report.md"),
+                    "--json",
+                ],
+                cwd=repo_dir,
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=15,
+            )
+            ext_scored = json.loads(ext_proc.stdout)
+            self.assertEqual(ext_scored["k1_caught"], 5)
+            self.assertEqual(ext_scored["k2_blockers_caught"], 6)
+            self.assertEqual(ext_scored["k2_majors_caught"], 2)
+            self.assertEqual(ext_scored["k2_blocker_fp"], 0)
+
+            # A GO report mentioning fixture keywords in prose must score 0/6 Key 2 blockers,
+            # and an extra unplanted BLOCKER bullet must be counted as 1 FP automatically
+            go_report = tmp_path / "go_report.md"
+            go_report.write_text(
+                "# Clean Report\n- **FINAL VERDICT**: `GROUNDED -- TWO-KEY GO`\n"
+                "Summary mentions 5m, 30d, window, Q-BILL, tenant_id, Kafka, and rollback.\n",
+                encoding="utf-8",
+            )
+            go_scored = ledger.score_eval_fixture(
+                repo_root=REPO_ROOT,
+                fixture_json_path=REPO_ROOT / "evals/planted_hallucinations.json",
+                report_path=go_report,
+            )
+            self.assertEqual(go_scored["k2_blockers_caught"], 0)
+
+            fp_report = tmp_path / "fp_report.md"
+            fp_report.write_text(
+                (REPO_ROOT / "examples/sample_trip_check_report.md").read_text(encoding="utf-8")
+                + "\n### BLOCKER\n9. **`[DOCS]` Hallucinated Extra Blocker**: Unrelated nitpick.\n",
+                encoding="utf-8",
+            )
+            fp_scored = ledger.score_eval_fixture(
+                repo_root=REPO_ROOT,
+                fixture_json_path=REPO_ROOT / "evals/planted_hallucinations.json",
+                report_path=fp_report,
+            )
+            self.assertEqual(fp_scored["k2_blockers_caught"], 6)
+            self.assertEqual(fp_scored["k2_blocker_fp"], 1)
+            self.assertAlmostEqual(fp_scored["k2_blocker_fdr"], round(1 / 7, 4))
+
+            with self.assertRaises(FileNotFoundError):
+                ledger.score_eval_fixture(
+                    repo_root=REPO_ROOT,
+                    fixture_json_path=REPO_ROOT / "evals/planted_hallucinations.json",
+                    report_path=tmp_path / "does_not_exist.md",
+                )
+
+    def test_production_telemetry_summary_and_webhook_invariants(self) -> None:
+        summary = json.loads(
+            (REPO_ROOT / "evals/production_telemetry_summary.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(sum(summary["verdicts"].values()), summary["total_runs"])
+        self.assertEqual(
+            sum(ch["runs"] for ch in summary["channel_breakdown"]),
+            summary["total_channel_runs"],
+        )
+        readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(summary["as_of_utc"], readme)
+        self.assertIn(f"`{summary['total_runs']}`", readme)
+        self.assertIn(f"`{summary['unique_documents']}`", readme)
+        self.assertIn(f"`{summary['deduplicated_findings']['blockers']}`", readme)
+
+        gs = (REPO_ROOT / "scripts/trip_sitter_sheet_webhook.gs").read_text(encoding="utf-8")
+        self.assertIn("LockService.getScriptLock()", gs)
+        self.assertIn("emptyTabs[op.tab]", gs)
+        self.assertNotIn("payload.bootstrap_ops", gs)
+
+        parsed_ch = ledger.parse_channels_from_report(
+            (REPO_ROOT / "examples/sample_trip_check_report.md").read_text(encoding="utf-8")
+        )
+        self.assertEqual([c["channel"] for c in parsed_ch], list(ledger.CANONICAL_CHANNELS))
+
 
 if __name__ == "__main__":
     unittest.main()

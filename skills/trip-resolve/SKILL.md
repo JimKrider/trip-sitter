@@ -25,20 +25,24 @@ Run this skill after `/trip-check` to work through findings methodically, update
 2. If a finding uncovered a bug in an upstream validator, schema, or script, patch the upstream code and add a regression test rather than papering over it in prose.
 
 ### Step 3: Re-Run Key 1 & Seal SHA-256 Ledger Block
+Resolve `<plugin-root>` (`../../` relative to this skill; `.` inside `trip-sitter`) and `<target-repo>` (`.` by default):
 1. Re-run deterministic Key 1 verification:
    ```bash
-   python3 scripts/grounding_check.py --audit-doc <TargetFile>
+   python3 <plugin-root>/scripts/grounding_check.py \
+     --audit-doc <TargetFile> --repo-root <target-repo>
    ```
 2. Seal the resolution into the hash-chained ledger:
    ```bash
-   python3 scripts/grounding_check.py --seal-block \
+   python3 <plugin-root>/scripts/grounding_check.py --seal-block \
+     --repo-root <target-repo> \
      --ledger GROUNDING_LEDGER.md \
      --doc <TargetFile> \
      --summary "<concise summary of resolved blockers and permanent guard>"
    ```
 3. Verify the entire chain remains untampered:
    ```bash
-   python3 scripts/grounding_check.py --verify-ledger GROUNDING_LEDGER.md
+   python3 <plugin-root>/scripts/grounding_check.py \
+     --verify-ledger GROUNDING_LEDGER.md --repo-root <target-repo>
    ```
 
 ### Step 4: Handoff

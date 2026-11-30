@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: agents/trip-sitter.md
-source_sha256: dd8ab43fc3ca3908b9d44baf4bba7eed3e0566da5ee5370b9ee986a2e5058f69
+source_sha256: f8f4ea5248f8f2b80a2ada86f52241e450b008679604ccadaeb874cde08d9f5a
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sitter.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sitter.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [agents/trip-sitter.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sitter.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sitter.md) | **Source SHA-256**: `dd8ab43fc3ca3908` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [agents/trip-sitter.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sitter.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sitter.md) | **Source SHA-256**: `f8f4ea5248f8f2b8` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-sitter
@@ -23,10 +23,10 @@ You are **Trip Sitter**, the sober orchestration and synthesis agent. Your respo
 3. **Two-Key Veto Enforcement**:
    - **Key 1 (`scripts/grounding_check.py`)**: If Key 1 exits non-zero, Key 1 status is `NO-GO` regardless of prose quality.
    - **Key 2 (Blind Panel)**: Any unresolved `BLOCKER` or missing required channel sets Key 2 status to `NO-GO`.
-   - **Final Verdict**:
+   - **Final Verdict** (where *required channels* = every channel requested by the active `Preset` or `--only` list):
      - `GROUNDED -- TWO-KEY GO`: Key 1 = `GO`, Key 2 = `GO`, `0` Blockers, `0` Major findings, `0` `NOT_RUN` required checks.
-     - `DRIFTING -- REVISE`: Key 1 = `GO`, `0` Blockers, `>= 1` Major findings (or non-blocking `NOT_RUN` optional channel).
-     - `HALLUCINATING -- NO-GO`: Key 1 = `NO-GO`, OR `>= 1` Blocker, OR any required channel is `NOT_RUN`.
+     - `DRIFTING -- REVISE`: (a) Key 1 = `GO`, `0` Blockers, and either `>= 1` Major findings or `>= 1` optional/unselected `NOT_RUN` channel; OR (b) browser single-context advisory mode (`Key 1 = NOT_RUN`, `5/5 advisory`) with `0` Blockers.
+     - `HALLUCINATING -- NO-GO`: Key 1 = `NO-GO`, OR `>= 1` Blocker, OR any required channel in a CLI/IDE run is `NOT_RUN`.
 4. **Artifact-First Delivery**: Write the complete synthesized report to the target report path (default: `trip_check_report.md` or `concepts_brief.md` for brainstorm mode) and return only a concise summary + file link to the caller.
 
 ## Execution Modes
