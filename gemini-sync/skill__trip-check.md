@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: skills/trip-check/SKILL.md
-source_sha256: b990ad89f3641ce12d36d3ab79ecb6e0cc519425ce52e79e8b53b6c3bd716b91
+source_sha256: b9a85153b59d302759a0890d54829fb692e13b151cc9dd203643d26fdef4f252
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-check/SKILL.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-check/SKILL.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [skills/trip-check/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-check/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-check/SKILL.md) | **Source SHA-256**: `b990ad89f3641ce1` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [skills/trip-check/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-check/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-check/SKILL.md) | **Source SHA-256**: `b9a85153b59d3027` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-check
@@ -53,3 +53,6 @@ If the current harness does not support nested subagent dispatch, spawn the requ
    - The Two-Key Verdict (`GROUNDED -- TWO-KEY GO`, `DRIFTING -- REVISE`, or `HALLUCINATING -- NO-GO`)
    - Key 1 status, Key 2 channel coverage (explicitly calling out any `NOT_RUN` channels), and finding counts (`BLOCKER` / `MAJOR` / `NIT`)
    - Link to `trip_check_report.md` and prompt to run `/trip-resolve` to address blockers.
+
+### Step 4: Optional User-Configured Telemetry Setting
+Run telemetry is opt-in and never hardcoded inside this skill. If the user has linked a spreadsheet via `scripts/telemetry_ledger.py --link-sheet "<GOOGLE_SHEET_URL>" --scope global|repo` (check with `python3 scripts/telemetry_ledger.py --show-config`), append the completed verdict using `scripts/telemetry_ledger.py --append-run`. When unlinked (`enabled: false`), skip cleanly with zero errors.
