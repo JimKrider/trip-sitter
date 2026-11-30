@@ -93,6 +93,23 @@ Trip Sitter ships `.agents/skills.json` and `.agents/agents.json` at the repo ro
 agy plugin install https://github.com/JimKrider/trip-sitter
 ```
 
+### Gemini CLI Extension
+Trip Sitter ships root [gemini-extension.json](gemini-extension.json), [GEMINI.md](GEMINI.md), `skills/`, and `commands/*.toml` for native Gemini CLI installation:
+```bash
+gemini extensions install https://github.com/JimKrider/trip-sitter
+# Pull upstream updates later:
+gemini extensions update trip-sitter
+```
+
+### Gemini Web, Gems, NotebookLM & Google Drive (Zero-MCP Sync Folder)
+No MCP server is required. The [gemini-sync/](gemini-sync/SYNC_MANIFEST.md) folder exports every Trip Sitter agent, skill, standard, and architecture doc as flat `.md` files with canonical GitHub backlinks and `Source SHA-256` headers:
+1. Download `gemini-sync/` from the repository (or grab the `trip-sitter-gemini-sync` zip artifact from [Key 1 CI](https://github.com/JimKrider/trip-sitter/actions/workflows/trip-sitter-ci.yml)).
+2. Upload the `.md` files into a **Gemini Gem**, **NotebookLM**, or **Google Drive** folder, and paste [00_TRIP_SITTER_GEM_INSTRUCTIONS.md](gemini-sync/00_TRIP_SITTER_GEM_INSTRUCTIONS.md) as the Gem instructions.
+3. Check whether your downloaded copy is out of sync with `main` anytime by comparing `bundle_tree_sha256` against [sync_manifest.json](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/gemini-sync/sync_manifest.json) or running:
+```bash
+python3 scripts/sync_gemini_bundle.py --check-remote --bundle-dir /path/to/gemini-sync
+```
+
 ### Run Key 1 Deterministic Checks Locally
 ```bash
 # Strict plugin, manifest, link, byte-budget, and hygiene check:

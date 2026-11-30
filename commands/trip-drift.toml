@@ -1,0 +1,7 @@
+description = "Detect drift between checked-in docs, specs, or manifests and live repository files."
+prompt = """
+Read and execute the full workflow in skills/trip-drift/SKILL.md for the target scope below.
+Produce trip_drift_report.md grounded strictly in live repository files and git state.
+
+User arguments: {{args}}
+"""

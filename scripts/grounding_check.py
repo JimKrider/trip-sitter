@@ -253,18 +253,52 @@ def validate_strict(repo_root: Path) -> dict[str, Any]:
                 if not meta.get("description"):
                     errors.append(f"agents/{afile.name} missing frontmatter description")
 
+    # 4b. Validate optional Gemini CLI extension manifest & commands/*.toml
+    gemini_ext_path = repo_root / "gemini-extension.json"
+    if gemini_ext_path.is_file():
+        try:
+            gext = json.loads(gemini_ext_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"Invalid JSON in gemini-extension.json: {exc}")
+            gext = {}
+        if isinstance(gext, dict):
+            gname = gext.get("name", "")
+            if not isinstance(gname, str) or not KEBAB_RE.match(gname):
+                errors.append(
+                    f"gemini-extension.json 'name' must be lowercase kebab-case; got: {gname!r}"
+                )
+            if not gext.get("version"):
+                errors.append("gemini-extension.json missing required field: 'version'")
+            ctx_file = gext.get("contextFileName")
+            if isinstance(ctx_file, str) and ctx_file:
+                if not (repo_root / ctx_file).is_file():
+                    errors.append(
+                        f"gemini-extension.json contextFileName does not exist: {ctx_file}"
+                    )
+
+    commands_dir = repo_root / "commands"
+    if commands_dir.is_dir():
+        for cfile in sorted(commands_dir.glob("*.toml")):
+            ctext = cfile.read_text(encoding="utf-8")
+            if not re.search(r'(?m)^\s*description\s*=\s*"[^"]+"', ctext):
+                errors.append(f"commands/{cfile.name} missing non-empty description string")
+            if not re.search(r'(?m)^\s*prompt\s*=\s*"""', ctext) and not re.search(
+                r'(?m)^\s*prompt\s*=\s*"[^"]+"', ctext
+            ):
+                errors.append(f"commands/{cfile.name} missing prompt string")
+
     # 5. Relative Markdown links & repo hygiene
     md_files: list[Path] = []
     for candidate in sorted(repo_root.rglob("*")):
         if not candidate.is_file():
             continue
         rel_parts = candidate.relative_to(repo_root).parts
-        if any(p.startswith(".git") or p in ("__pycache__", ".worktrees", ".venv") for p in rel_parts):
+        if any(p.startswith(".git") or p in ("__pycache__", ".worktrees", ".venv", "dist") for p in rel_parts):
             continue
         if candidate.suffix == ".md":
             md_files.append(candidate)
 
-        if candidate.suffix in (".md", ".json", ".yml", ".yaml"):
+        if candidate.suffix in (".md", ".json", ".yml", ".yaml", ".toml"):
             text = candidate.read_text(encoding="utf-8", errors="replace")
             rel_str = candidate.relative_to(repo_root).as_posix()
             if EMOJI_RE.search(text):

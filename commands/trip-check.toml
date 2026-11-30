@@ -1,0 +1,8 @@
+description = "Run Trip Sitter Two-Key hallucination and grounding audit (Key 1 deterministic check + Key 2 five blind channels)."
+prompt = """
+Read and execute the full workflow in skills/trip-check/SKILL.md for the user target below.
+Run Key 1 deterministic grounding (scripts/grounding_check.py --audit-doc <target> --json) first, then apply the Key 2 blind channel protocol and NOT_RUN honesty rules.
+Write the compiled report to trip_check_report.md and reply concisely with the Two-Key Verdict and finding counts.
+
+User arguments: {{args}}
+"""

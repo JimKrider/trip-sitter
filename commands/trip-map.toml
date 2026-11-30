@@ -1,0 +1,7 @@
+description = "Map an undocumented or evolving codebase into contract-focused directory README.md blueprints."
+prompt = """
+Read and execute the full workflow in skills/trip-map/SKILL.md for the target directory or repo below.
+Document public interfaces, invariants, boundaries, and verification commands strictly from live files.
+
+User arguments: {{args}}
+"""

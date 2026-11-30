@@ -7,7 +7,7 @@ This document defines the Two-Key verification architecture, component contracts
 - **Deterministic First (Key 1)**: Mechanical invariants -- manifest schemas, skill byte ceilings, broken relative links, missing repository file paths, unresolved stubs, dual-packed numeric table cells, and ledger hash integrity -- execute in zero-dependency Python ([scripts/grounding_check.py](../scripts/grounding_check.py)) with zero LLM tokens.
 - **Zero-History Blind Review (Key 2)**: Context-full authors carry anchoring bias from earlier turns. Five orthogonal read-only agents (`trip-quant`, `trip-proof`, `trip-docs`, `trip-ops`, `trip-sync`) run in isolated contexts with zero conversation history so persuasive prose cannot mask missing evidence.
 - **Universal Core + Extensible Domain Packs**: The five core channels cover universal engineering failure modes (metrics/units, codebase truth, spec contradictions, YAGNI/security/ops, and cross-surface drift), while specialized domain rules live cleanly in optional packs under `resources/standards/packs/` (such as `resources/standards/packs/finance-crypto.md`).
-- **Dual Local & Cloud Discovery**: Root `plugin.json` supports local CLI/App installation, while `.agents/skills.json` and `.agents/agents.json` point directly to `skills/` and `agents/` so Antigravity Cloud Remote Projects auto-discover every component without file duplication.
+- **Multi-Surface Discovery & Zero-MCP Gemini Sync**: Root `plugin.json` supports local Antigravity CLI/App installation; `.agents/skills.json` and `.agents/agents.json` enable zero-duplication Antigravity Cloud Remote Project discovery; `gemini-extension.json`, `GEMINI.md`, and `commands/*.toml` power native Gemini CLI installation; and `scripts/sync_gemini_bundle.py` exports a flat, hash-verified `gemini-sync/` folder with GitHub backlinks for Gemini Web, Gems, NotebookLM, and Google Drive.
 
 ## 2. Lifecycle Flow
 
@@ -57,6 +57,8 @@ flowchart TD
 | Agent Discovery | `.agents/agents.json` | Points to `agents` for zero-duplication Remote Project discovery. |
 | Runtime Skills | `skills/trip-check/SKILL.md` | Every skill strictly `<= 8,192 B` (`<= 48,000 B` combined across all 7 skills). |
 | Blind Subagents | `agents/trip-sitter.md` | Valid YAML frontmatter matching filename stem; explicit read-only vs. worktree scope. |
+| Gemini CLI Extension | `gemini-extension.json` | Valid JSON manifest with `GEMINI.md` context file and `commands/*.toml` slash commands. |
+| Gemini Sync Bundle | `gemini-sync/SYNC_MANIFEST.md` | Flat `.md` export with rewritten GitHub URLs and SHA-256 drift detection (`--verify` in CI). |
 
 - **Context Discipline**: Every `SKILL.md` remains compact by offloading detailed standards into `resources/standards/architecture-spec.md`, `resources/standards/quantitative-spec.md`, `resources/standards/implementation-plan.md`, `resources/standards/grounding-ledger.md`, and optional packs under `resources/standards/packs/finance-crypto.md`.
 - **Honest Failure Accounting**: If any blind agent fails or times out after one retry, `trip-sitter` marks that channel `NOT_RUN` and blocks `GROUNDED -- TWO-KEY GO`.
@@ -77,6 +79,7 @@ flowchart TD
 
 ```bash
 python3 scripts/grounding_check.py --strict
+python3 scripts/sync_gemini_bundle.py --verify
 python3 scripts/grounding_check.py --audit-doc docs/ARCHITECTURE.md
 python3 -m unittest discover -s tests -v
 ```

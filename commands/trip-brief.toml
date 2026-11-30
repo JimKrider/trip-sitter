@@ -1,0 +1,7 @@
+description = "Stress-test a raw feature, architecture, or quantitative idea via blind pre-mortem and TRIZ contradiction solving."
+prompt = """
+Read and execute the full workflow in skills/trip-brief/SKILL.md for the concept below.
+Produce concepts_brief.md with pre-mortem findings and TRIZ contradiction resolutions.
+
+User arguments: {{args}}
+"""

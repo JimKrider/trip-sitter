@@ -22,10 +22,24 @@ jobs:
       - name: Run Key 1 strict plugin & hygiene gate
         run: python3 scripts/grounding_check.py --strict
 
-      - name: Audit architecture and README documentation
+      - name: Verify Gemini sync bundle has zero drift
+        run: python3 scripts/sync_gemini_bundle.py --verify
+
+      - name: Audit architecture, README, and GEMINI context docs
         run: |
           python3 scripts/grounding_check.py --audit-doc docs/ARCHITECTURE.md
           python3 scripts/grounding_check.py --audit-doc README.md
+          python3 scripts/grounding_check.py --audit-doc GEMINI.md
 
-      - name: Run unit & ledger tamper-detection tests
+      - name: Run unit, sync, & ledger tamper-detection tests
         run: python3 -m unittest discover -s tests -v
+
+      - name: Package downloadable Gemini sync zip artifact
+        run: python3 scripts/sync_gemini_bundle.py --zip dist/trip-sitter-gemini-sync.zip
+
+      - name: Upload Gemini sync bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: trip-sitter-gemini-sync
+          path: dist/trip-sitter-gemini-sync.zip
+          retention-days: 30

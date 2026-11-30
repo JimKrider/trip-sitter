@@ -1,0 +1,7 @@
+description = "Resolve BLOCKER and MAJOR findings from trip_check_report.md and seal a SHA-256 block into GROUNDING_LEDGER.md."
+prompt = """
+Read and execute the full workflow in skills/trip-resolve/SKILL.md for the resolution request below.
+Re-run Key 1 verification and seal the decision with scripts/grounding_check.py --seal-block and --verify-ledger.
+
+User arguments: {{args}}
+"""
