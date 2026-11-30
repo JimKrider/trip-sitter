@@ -18,12 +18,12 @@ Run this skill before writing a full design specification so hidden metric traps
 ### Step 1: Clarify Core Scope
 If the concept is missing its target user, key inputs/constraints, or success criteria, ask **one** focused clarifying question in plain chat before dispatching blind reviewers.
 
-### Step 2: Parallel Blind Pre-Mortem
-Delegate to [trip-sitter](../../agents/trip-sitter.md) with `Mode: BRIEF` (or dispatch directly in parallel fresh subagent contexts if nested delegation is unavailable):
-- [trip-quant](../../agents/trip-quant.md): Flag unit/scale, time-window, denominator, precision, and boundary logic risks inherent in the concept.
-- [trip-ops](../../agents/trip-ops.md): Perform a YAGNI & security challenge — identify existing repo utilities/libraries that already solve part of the problem and flag trust-boundary, cost, or single-writer risks.
-- [trip-docs](../../agents/trip-docs.md): Flag undefined terminology, ambiguous requirements, and reader comprehension gaps.
-- [trip-paradox](../../agents/trip-paradox.md): Surface `2-4` core engineering contradictions and propose structural resolutions instead of weak compromises.
+### Step 2: Parallel Tiered Blind Pre-Mortem
+Delegate to [trip-sitter](../../agents/trip-sitter.md) with `Mode: BRIEF` (or dispatch directly in parallel fresh subagent contexts using each agent's configured `model_tier`):
+- [trip-quant](../../agents/trip-quant.md) (`reasoning`: `pro` / `sonnet`): Flag unit/scale, time-window, denominator, precision, and boundary logic risks inherent in the concept.
+- [trip-ops](../../agents/trip-ops.md) (`reasoning`: `pro` / `sonnet`): Perform a YAGNI & security challenge — identify existing repo utilities/libraries that already solve part of the problem and flag trust-boundary, cost, or single-writer risks.
+- [trip-docs](../../agents/trip-docs.md) (`fast`: `flash` / `haiku`): Flag undefined terminology, ambiguous requirements, and reader comprehension gaps.
+- [trip-paradox](../../agents/trip-paradox.md) (`reasoning`: `pro` / `sonnet`): Surface `2-4` core engineering contradictions and propose structural resolutions instead of weak compromises.
 
 ### Step 3: Write `concepts_brief.md`
 Compile deduplicated pre-mortem findings into `concepts_brief.md` containing:

@@ -1,7 +1,7 @@
 description = "Map an undocumented or evolving codebase into contract-focused directory README.md blueprints."
 prompt = """
 Activate the `trip-map` skill (or read `skills/trip-map/SKILL.md` from the installed `trip-sitter` extension directory).
-Document public interfaces, invariants, boundaries, and verification commands strictly from live files.
+Dispatch parallel directory scouts on fast `flash`/`haiku` models, document public interfaces and verification commands strictly from live files, and verify each `README.md` with Key 1 (`--repo-root .`).
 
 User arguments: {{args}}
 """

@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: skills/trip-build/SKILL.md
-source_sha256: 113d1e373a766cb1ead9636a872fbf2ecd76f913c0ebb8509c5307e2b24eca2e
+source_sha256: ddf2d22bb4fe51875661f35451b42bb8e65826ba1f5fd453daa5530657522f45
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-build/SKILL.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-build/SKILL.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [skills/trip-build/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-build/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-build/SKILL.md) | **Source SHA-256**: `113d1e373a766cb1` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [skills/trip-build/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-build/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-build/SKILL.md) | **Source SHA-256**: `ddf2d22bb4fe5187` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-build
@@ -32,12 +32,12 @@ Delegate to [trip-builder](https://github.com/JimKrider/trip-sitter/blob/main/ag
 - Verify no file path appears in more than one concurrent slice.
 - Record each slice's exact target files, branch name (`feat/<slice>`), and deterministic test command before spawning workers.
 
-### Step 3: Isolated Execution & Per-Slice Gate
+### Step 3: Isolated Tiered Execution & Per-Slice Gate
 1. Create a dedicated Git worktree for each parallel slice (`git worktree add -B feat/<slice> .worktrees/<slice> HEAD`).
-2. Execute slice edits strictly inside that worktree.
+2. Route mechanical/config/doc slices to fast, low-cost models (`flash` / `haiku`) and complex logic/concurrency slices to reasoning models (`pro` / `sonnet`), executing edits strictly inside each slice's worktree.
 3. Run deterministic validators and unit tests inside each slice before approving it for merge.
 
-### Step 4: Sequential Merge, Cleanup & Final Parity Audit
+### Step 4: Sequential Merge, Cleanup & Final Tiered Parity Audit
 1. Merge verified slices sequentially into the target branch, then remove worktrees (`git worktree remove` + `git worktree prune`) and delete temporary slice branches.
-2. Dispatch read-only [trip-proof](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-proof.md) and [trip-sync](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sync.md) over the final merged repository to confirm zero broken references, zero manifest mismatches, and zero cross-surface drift.
+2. Dispatch read-only [trip-proof](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-proof.md) (`pro` / `sonnet`) and [trip-sync](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sync.md) (`flash` / `haiku`) over the final merged repository to confirm zero broken references, zero manifest mismatches, and zero cross-surface drift.
 3. Deliver a concise execution summary listing merged slices, exact test commands run, and final `PROOF` / `SYNC` verification status.
