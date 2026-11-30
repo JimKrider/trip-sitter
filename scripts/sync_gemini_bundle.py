@@ -322,6 +322,45 @@ def build_expected_bundle(
     return files_out, manifest_obj
 
 
+def render_cloud_skill_mirror(source_text: str) -> str:
+    """Adjust repo-relative depth from skills/<name>/SKILL.md (../../) to .agents/skills/<name>/SKILL.md (../../../)."""
+    return (
+        source_text.replace("](../../", "](../../../")
+        .replace("`../../", "`../../../")
+        .replace(" ../../", " ../../../")
+    )
+
+
+def sync_cloud_skills_mirror(repo_root: Path) -> list[str]:
+    """Mirror skills/*/SKILL.md into .agents/skills/*/SKILL.md for Antigravity Cloud Remote Projects."""
+    skills_dir = repo_root / "skills"
+    cloud_dir = repo_root / ".agents" / "skills"
+    if not skills_dir.is_dir():
+        return []
+    cloud_dir.mkdir(parents=True, exist_ok=True)
+    written: list[str] = []
+    expected: set[str] = set()
+    for sdir in sorted(p for p in skills_dir.iterdir() if p.is_dir()):
+        smd = sdir / "SKILL.md"
+        if not smd.is_file():
+            continue
+        expected.add(sdir.name)
+        target_dir = cloud_dir / sdir.name
+        target_dir.mkdir(parents=True, exist_ok=True)
+        target_md = target_dir / "SKILL.md"
+        rendered = render_cloud_skill_mirror(smd.read_text(encoding="utf-8"))
+        if not target_md.is_file() or target_md.read_text(encoding="utf-8") != rendered:
+            target_md.write_text(rendered, encoding="utf-8")
+            written.append(sdir.name)
+    for existing in sorted(p for p in cloud_dir.iterdir() if p.is_dir()):
+        if existing.name not in expected:
+            for child in existing.rglob("*"):
+                if child.is_file():
+                    child.unlink()
+            existing.rmdir()
+    return written
+
+
 def write_bundle(bundle_dir: Path, expected_files: dict[str, str]) -> dict[str, Any]:
     """Write all expected files cleanly and prune orphaned files inside bundle_dir."""
     bundle_dir.mkdir(parents=True, exist_ok=True)
@@ -613,6 +652,7 @@ def main(argv: list[str] | None = None) -> int:
         }
         if args.build:
             out["write"] = write_bundle(bundle_dir, expected_files)
+            out["cloud_skills_written"] = sync_cloud_skills_mirror(repo_root)
         if args.zip_path:
             out["zip"] = build_zip(
                 Path(args.zip_path).resolve(), expected_files, bundle_dir_name=bundle_dir_name

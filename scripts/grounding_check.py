@@ -236,6 +236,28 @@ def validate_strict(repo_root: Path) -> dict[str, Any]:
                 f"Combined skill size ({total_bytes} B) exceeds {MAX_TOTAL_SKILL_BYTES} B cap"
             )
 
+        cloud_skills_dir = repo_root / ".agents" / "skills"
+        if cloud_skills_dir.is_dir():
+            skill_stems = set(stats["skills"].keys())
+            cloud_stems = {p.name for p in cloud_skills_dir.iterdir() if p.is_dir()}
+            if cloud_stems != skill_stems:
+                errors.append(
+                    f".agents/skills/* ({sorted(cloud_stems)}) must match skills/* ({sorted(skill_stems)})"
+                )
+            for sname in sorted(skill_stems & cloud_stems):
+                src_text = (skills_dir / sname / "SKILL.md").read_text(encoding="utf-8")
+                expected_cloud = (
+                    src_text.replace("](../../", "](../../../")
+                    .replace("`../../", "`../../../")
+                    .replace(" ../../", " ../../../")
+                )
+                dst_md = cloud_skills_dir / sname / "SKILL.md"
+                if not dst_md.is_file() or dst_md.read_text(encoding="utf-8") != expected_cloud:
+                    errors.append(
+                        f".agents/skills/{sname}/SKILL.md drifted from skills/{sname}/SKILL.md; "
+                        "run `python3 scripts/sync_gemini_bundle.py --build`"
+                    )
+
     # 4. Validate agents/*.md
     agents_dir = repo_root / "agents"
     if not agents_dir.is_dir():
