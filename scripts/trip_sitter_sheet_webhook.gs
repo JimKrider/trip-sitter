@@ -145,7 +145,7 @@ function _canonicalBootstrapOps() {
       data: [
         ['Audit KPI', 'Live Value', 'Formula Source', 'Target', 'Notes'],
         ['Total Audit Runs', '=COUNTA(' + RUNS_TAB + '!A2:A)', RUNS_TAB, '>= 1', 'All /trip-check runs logged'],
-        ['GO Runs', '=COUNTIF(' + RUNS_TAB + '!H2:H, "GROUNDED -- TWO-KEY GO")', RUNS_TAB, '100% pre-merge', 'Runs passing Two-Key GO'],
+        ['GO Runs', '=COUNTIF(' + RUNS_TAB + '!H2:H, "GROUNDED --*")', RUNS_TAB, '100% pre-merge', 'Runs passing Two-Key GO'],
         ['REVISE Runs', '=COUNTIF(' + RUNS_TAB + '!H2:H, "DRIFTING -- REVISE")', RUNS_TAB, '0 at release', 'Major findings needing revision'],
         ['NO-GO Runs', '=COUNTIF(' + RUNS_TAB + '!H2:H, "HALLUCINATING -- NO-GO")', RUNS_TAB, '0 at release', 'Blocked until remediated'],
         ['Overall Pass Rate', '=IF(B5=0, "NONE", TEXT(IFERROR(B6/B5, 0), "0.0%"))', 'Calculated', '>= 90%', 'Share of runs passing GO'],

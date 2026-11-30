@@ -2,7 +2,7 @@
 
 Use this suite to measure **Recall** (share of planted defects caught) and **Blocker False Discovery Rate (`FDR`)** whenever tuning agent prompts, adding Key 1 rules, or evaluating a new model — and stream results directly into your linked Google Sheet's `Eval_Calibration` tab from **any** surface (Antigravity, Gemini CLI, Claude Code, Cursor, terminal, CI, or Gemini Web/Gems).
 
-Sanitized aggregate production telemetry across `28` real `/trip-check` runs (`19` unique specs, `109` deduplicated `BLOCKER` catches as of `2026-11-30T13:55:00Z`) is checked in at [production_telemetry_summary.json](production_telemetry_summary.json).
+Sanitized aggregate production telemetry across `32` real `/trip-check` runs (`21` unique specs, `121` deduplicated `BLOCKER` catches as of `2026-11-30T16:01:00Z`) is checked in at [production_telemetry_summary.json](production_telemetry_summary.json).
 
 ## 1. Score Deterministic Key 1 & Reference Key 2 Benchmark (Zero LLM Tokens)
 

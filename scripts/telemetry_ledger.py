@@ -625,7 +625,7 @@ def build_bootstrap_batch_ops(target_tabs: set[str] | None = None) -> list[dict[
                     "data": [
                         ["Audit KPI", "Live Value", "Formula Source", "Target", "Notes"],
                         ["Total Audit Runs", f"=COUNTA({RUNS_TAB}!A2:A)", RUNS_TAB, ">= 1", "All /trip-check runs logged"],
-                        ["GO Runs", f'=COUNTIF({RUNS_TAB}!H2:H, "GROUNDED -- TWO-KEY GO")', RUNS_TAB, "100% pre-merge", "Runs passing Two-Key GO"],
+                        ["GO Runs", f'=COUNTIF({RUNS_TAB}!H2:H, "GROUNDED --*")', RUNS_TAB, "100% pre-merge", "Runs passing Two-Key GO"],
                         ["REVISE Runs", f'=COUNTIF({RUNS_TAB}!H2:H, "DRIFTING -- REVISE")', RUNS_TAB, "0 at release", "Major findings needing revision"],
                         ["NO-GO Runs", f'=COUNTIF({RUNS_TAB}!H2:H, "HALLUCINATING -- NO-GO")', RUNS_TAB, "0 at release", "Blocked until remediated"],
                         ["Overall Pass Rate", '=IF(B5=0, "NONE", TEXT(IFERROR(B6/B5, 0), "0.0%"))', "Calculated", ">= 90%", "Share of runs passing GO"],
@@ -971,6 +971,8 @@ def _gsheets_tab_a1_empty(sheet_id: str, tab_name: str, gsheets_bin: str, timeou
         parsed = json.loads(proc.stdout or "{}")
     except json.JSONDecodeError as exc:
         raise RuntimeError(f"Malformed JSON reading tab '{tab_name}' on {redact_secret_id(sheet_id)}") from exc
+    if parsed is None:
+        return True
     if isinstance(parsed, dict):
         vals = parsed.get("values") or parsed.get("rows") or []
         return not any(any(str(c).strip() for c in row) for row in vals if isinstance(row, list))
@@ -1255,7 +1257,13 @@ def _gsheets_existing_col_a_ids(sheet_id: str, tab_name: str, gsheets_bin: str, 
         parsed = json.loads(proc.stdout or "{}")
     except json.JSONDecodeError:
         return set()
-    rows = parsed if isinstance(parsed, list) else (parsed.get("values") or parsed.get("rows") or [])
+    if parsed is None:
+        return set()
+    rows = (
+        parsed
+        if isinstance(parsed, list)
+        else ((parsed.get("values") or parsed.get("rows") or []) if isinstance(parsed, dict) else [])
+    )
     return {str(r[0]).strip() for r in rows if isinstance(r, list) and r and str(r[0]).strip()}
 
 

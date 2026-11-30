@@ -1,26 +1,26 @@
 {
   "schema_version": 1,
-  "as_of_utc": "2026-11-30T13:55:00Z",
+  "as_of_utc": "2026-11-30T16:01:00Z",
   "description": "Sanitized aggregate audit telemetry across production architecture, governance, and quantitative specifications (zero private repository paths, document names, or spreadsheet identifiers).",
-  "total_runs": 28,
-  "unique_documents": 19,
-  "total_channel_runs": 168,
+  "total_runs": 32,
+  "unique_documents": 21,
+  "total_channel_runs": 186,
   "verdicts": {
-    "GROUNDED -- TWO-KEY GO": 4,
+    "GROUNDED -- TWO-KEY GO": 6,
     "DRIFTING -- REVISE": 0,
-    "HALLUCINATING -- NO-GO": 24
+    "HALLUCINATING -- NO-GO": 26
   },
-  "overall_pass_rate": 0.1429,
+  "overall_pass_rate": 0.1875,
   "deduplicated_findings": {
-    "blockers": 109,
-    "majors": 151,
-    "nits": 171
+    "blockers": 121,
+    "majors": 170,
+    "nits": 179
   },
   "channel_breakdown": [
     {
       "channel": "KEY 1",
-      "runs": 28,
-      "go_count": 23,
+      "runs": 32,
+      "go_count": 27,
       "no_go_count": 5,
       "not_run_count": 0,
       "blockers": 10,
@@ -28,48 +28,48 @@
     },
     {
       "channel": "QUANT",
-      "runs": 28,
-      "go_count": 13,
-      "no_go_count": 15,
+      "runs": 30,
+      "go_count": 14,
+      "no_go_count": 16,
       "not_run_count": 0,
-      "blockers": 35,
-      "majors": 54
+      "blockers": 37,
+      "majors": 57
     },
     {
       "channel": "PROOF",
-      "runs": 28,
-      "go_count": 11,
-      "no_go_count": 17,
+      "runs": 32,
+      "go_count": 13,
+      "no_go_count": 19,
       "not_run_count": 0,
-      "blockers": 56,
-      "majors": 52
+      "blockers": 61,
+      "majors": 59
     },
     {
       "channel": "DOCS",
-      "runs": 28,
-      "go_count": 15,
-      "no_go_count": 12,
+      "runs": 30,
+      "go_count": 16,
+      "no_go_count": 13,
       "not_run_count": 1,
-      "blockers": 40,
-      "majors": 52
+      "blockers": 43,
+      "majors": 58
     },
     {
       "channel": "OPS",
-      "runs": 28,
-      "go_count": 10,
-      "no_go_count": 18,
+      "runs": 30,
+      "go_count": 11,
+      "no_go_count": 19,
       "not_run_count": 0,
-      "blockers": 30,
-      "majors": 68
+      "blockers": 34,
+      "majors": 74
     },
     {
       "channel": "SYNC",
-      "runs": 28,
-      "go_count": 7,
-      "no_go_count": 21,
+      "runs": 32,
+      "go_count": 9,
+      "no_go_count": 23,
       "not_run_count": 0,
-      "blockers": 39,
-      "majors": 78
+      "blockers": 44,
+      "majors": 91
     }
   ]
 }
