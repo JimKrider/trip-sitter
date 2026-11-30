@@ -8,6 +8,7 @@
 </p>
 
 <p align="center">
+  <a href="#one-prompt-agent-setup">Agent Setup</a> &ensp;·&ensp;
   <a href="#slash-commands">Commands</a> &ensp;·&ensp;
   <a href="#the-five-blind-channels">Five Channels</a> &ensp;·&ensp;
   <a href="#quickstart">Quickstart</a> &ensp;·&ensp;
@@ -84,6 +85,34 @@ See the full live demo: [examples/flawed_system_spec.md](examples/flawed_system_
 ## Quickstart
 
 **Prerequisites**: `Python 3.9+` and `git` (zero third-party Python packages required).
+
+### One-Prompt Agent Setup
+Paste this prompt into **Antigravity, Gemini CLI, Claude Code, Cursor, or any coding agent** to install Trip Sitter, wire up your 4-tab Google Sheet for runs & evals, and verify everything end-to-end:
+
+```text
+Set up Trip Sitter (https://github.com/JimKrider/trip-sitter) for my workspace and connect my audit & eval telemetry spreadsheet.
+
+Before running commands, ask me only for anything not yet specified:
+1. Which surface(s) I want configured: Antigravity (local or Cloud Remote Project), Gemini CLI, or Gemini Web / Gems / NotebookLM.
+2. My preferred Google Sheet sync transport:
+   - Universal Apps Script Webhook (recommended; works everywhere via scripts/trip_sitter_sheet_webhook.gs),
+   - Direct Google Sheets REST v4 (TRIP_SITTER_GOOGLE_TOKEN or gcloud ADC),
+   - Antigravity gsheets plugin, or
+   - Local JSONL only (.tripsitter/runs.jsonl & .tripsitter/evals.jsonl).
+
+Then execute these steps cleanly and verify each one:
+1. Install or attach JimKrider/trip-sitter for my chosen surface (agy plugin install, gemini extensions install, Cloud Remote Project GitHub resource, or gemini-sync/ bundle).
+2. Add .tripsitter/, .tripsitter.json, trip_check_report.md, trip_drift_report.md, and concepts_brief.md to my working repo's .gitignore so private Sheet/Webhook URLs and reports are never committed; create .tripsitterignore if my docs reference untracked runtime state files.
+3. If I chose Apps Script Webhook, print scripts/trip_sitter_sheet_webhook.gs and wait for me to paste it into Extensions > Apps Script -> Deploy as Web App and reply with my https://script.google.com/macros/s/.../exec URL.
+4. Link my destination and bootstrap all 4 tabs (00_Summary_Dashboard, Trip_Sitter_Runs, Channel_Breakdown, Eval_Calibration) using:
+   - python3 <trip-sitter>/scripts/telemetry_ledger.py --link-webhook "<URL>" --scope global --bootstrap-tabs
+   - (or --link-sheet "<GOOGLE_SHEET_URL>" --scope global --bootstrap-tabs for REST v4 / gsheets; in Cloud/CI, instruct me to set TRIP_SITTER_WEBHOOK_URL or TRIP_SITTER_SHEET_ID as an environment secret).
+5. Verify everything end-to-end:
+   - Run python3 <trip-sitter>/scripts/grounding_check.py --strict
+   - Run python3 <trip-sitter>/scripts/telemetry_ledger.py --score-eval --report-file <trip-sitter>/examples/sample_trip_check_report.md --json (expect 5/5 Key 1 recall and 6/6 Key 2 Blocker recall)
+   - Log a verification eval row with --append-eval --model-id "<active-model>" --environment "<surface>" --report-file <trip-sitter>/examples/sample_trip_check_report.md
+   - Print redacted --show-config and --summary confirming SYNCED status (never print unredacted Sheet IDs or secrets).
+```
 
 ### Antigravity Cloud / Remote Projects
 Trip Sitter ships `.agents/skills.json` and `.agents/agents.json` at the repo root for zero-duplication discovery.
