@@ -1,0 +1,32 @@
+title: "[RFC] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Propose a new Key 1 deterministic check, blind channel rule, optional domain pack (`resources/standards/packs/`), or telemetry integration.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Component Area
+      options:
+        - "Key 1 Deterministic Gate (scripts/grounding_check.py)"
+        - "Key 2 Blind Channels (QUANT / PROOF / DOCS / OPS / SYNC)"
+        - "Optional Domain Pack (resources/standards/packs/)"
+        - "Telemetry & Spreadsheet Linking (scripts/telemetry_ledger.py)"
+        - "Eval Suite & Calibration (evals/)"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Hallucination Mode or Gap Addressed
+      description: Describe the failure mode observed and why existing checks missed it.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Design & Verification Test
+      description: Outline the deterministic check, skill update (<= 8,192 B budget), or eval fixture to add.
+    validations:
+      required: true

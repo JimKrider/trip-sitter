@@ -1,0 +1,25 @@
+title: "[Q&A] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask a question about installing Trip Sitter in Antigravity Cloud or local projects, writing `.tripsitterignore`, linking a telemetry spreadsheet, or authoring domain packs.
+  - type: dropdown
+    id: topic
+    attributes:
+      label: Topic
+      options:
+        - "Cloud Remote Project Setup"
+        - "Local Installation & Slash Commands"
+        - "Key 1 Grounding Check & .tripsitterignore"
+        - "Optional Telemetry & Linked Google Sheet"
+        - "Domain Packs & Custom Channels"
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: Question & Environment Details
+      description: Include relevant command output, Python version, and config (redact any private spreadsheet IDs).
+    validations:
+      required: true

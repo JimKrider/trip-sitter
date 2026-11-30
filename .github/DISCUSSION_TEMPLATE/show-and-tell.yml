@@ -1,0 +1,30 @@
+title: "[AUDIT] Grounding Report: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share a `/trip-check` Two-Key audit report, planted-hallucination catch, or before-and-after remediation result.
+  - type: input
+    id: target_doc
+    attributes:
+      label: Audited Document or Spec
+      placeholder: "docs/ARCHITECTURE.md"
+    validations:
+      required: true
+  - type: dropdown
+    id: verdict
+    attributes:
+      label: Two-Key Verdict
+      options:
+        - "GROUNDED -- TWO-KEY GO"
+        - "DRIFTING -- REVISE"
+        - "HALLUCINATING -- NO-GO"
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Channel Coverage & Key Findings
+      description: Paste the verdict block, Key 1 status, and deduplicated BLOCKER/MAJOR findings (redact any private repo links).
+    validations:
+      required: true

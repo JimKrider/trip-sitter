@@ -108,6 +108,21 @@ python3 scripts/grounding_check.py --seal-block \
 python3 scripts/grounding_check.py --verify-ledger GROUNDING_LEDGER.md
 ```
 
+### Optional Run Telemetry & User-Linked Spreadsheet
+Link your own Google Sheet URL (global across all repos or per-repo in `.tripsitter.json`) to track every `/trip-check` run, pass rate, and per-channel catch rate — with zero hardcoded IDs in any skill:
+
+```bash
+# Link any Google Sheets URL and bootstrap Dashboard / Runs / Channels tabs:
+python3 scripts/telemetry_ledger.py \
+  --link-sheet "https://docs.google.com/spreadsheets/d/<YOUR_SHEET_ID>/edit" \
+  --scope global --bootstrap-tabs
+
+# Inspect active config, print run history summary, or unlink anytime:
+python3 scripts/telemetry_ledger.py --show-config
+python3 scripts/telemetry_ledger.py --summary
+python3 scripts/telemetry_ledger.py --unlink-sheet --scope global
+```
+
 ---
 
 ## Architecture, Standards & Attribution

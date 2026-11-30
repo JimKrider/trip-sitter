@@ -44,3 +44,6 @@ If the current harness does not support nested subagent dispatch, spawn the requ
    - The Two-Key Verdict (`GROUNDED -- TWO-KEY GO`, `DRIFTING -- REVISE`, or `HALLUCINATING -- NO-GO`)
    - Key 1 status, Key 2 channel coverage (explicitly calling out any `NOT_RUN` channels), and finding counts (`BLOCKER` / `MAJOR` / `NIT`)
    - Link to `trip_check_report.md` and prompt to run `/trip-resolve` to address blockers.
+
+### Step 4: Optional User-Configured Telemetry Setting
+Run telemetry is opt-in and never hardcoded inside this skill. If the user has linked a spreadsheet via `scripts/telemetry_ledger.py --link-sheet "<GOOGLE_SHEET_URL>" --scope global|repo` (check with `python3 scripts/telemetry_ledger.py --show-config`), append the completed verdict using `scripts/telemetry_ledger.py --append-run`. When unlinked (`enabled: false`), skip cleanly with zero errors.
