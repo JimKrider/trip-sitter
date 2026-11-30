@@ -1,6 +1,6 @@
 ---
 name: trip-check
-description: Run Trip Sitter's Two-Key hallucination and grounding audit on any spec, doc, or quantitative model (Key 1 deterministic fail-fast + channel router + section slicer + Key 2 blind tiered channels: QUANT, PROOF, DOCS, OPS, SYNC).
+description: "Run Trip Sitter's Two-Key hallucination and grounding audit on any spec, doc, or quantitative model (Key 1 deterministic fail-fast + channel router + section slicer + Key 2 blind tiered channels: QUANT, PROOF, DOCS, OPS, SYNC)."
 ---
 
 # Two-Key Hallucination & Grounding Audit (`/trip-check`)

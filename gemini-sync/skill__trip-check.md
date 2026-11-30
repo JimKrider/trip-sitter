@@ -1,15 +1,15 @@
 <!-- TRIP-SITTER-SYNC
 source_path: skills/trip-check/SKILL.md
-source_sha256: d904ec6af48ac59c554381603a3209dc7cb814a1c0cab169e9cf6667964972a4
+source_sha256: 2aa1c2fc1f3e7b5f433d2b049b71c5ea1ed13c8cad5c9af6341f6fcdc0f71d4a
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-check/SKILL.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-check/SKILL.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [skills/trip-check/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-check/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-check/SKILL.md) | **Source SHA-256**: `d904ec6af48ac59c` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [skills/trip-check/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-check/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-check/SKILL.md) | **Source SHA-256**: `2aa1c2fc1f3e7b5f` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-check
-description: Run Trip Sitter's Two-Key hallucination and grounding audit on any spec, doc, or quantitative model (Key 1 deterministic fail-fast + channel router + section slicer + Key 2 blind tiered channels: QUANT, PROOF, DOCS, OPS, SYNC).
+description: "Run Trip Sitter's Two-Key hallucination and grounding audit on any spec, doc, or quantitative model (Key 1 deterministic fail-fast + channel router + section slicer + Key 2 blind tiered channels: QUANT, PROOF, DOCS, OPS, SYNC)."
 ---
 
 # Two-Key Hallucination & Grounding Audit (`/trip-check`)
