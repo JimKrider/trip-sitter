@@ -71,7 +71,7 @@ KEY 1 (grounding_check.py): NO-GO (5 findings) | DOC SHA-256: 71c07fb7...ae56
 KEY 2 (Blind Panel): 5/5 Reported (0 NOT_RUN) | 6 BLOCKER | 2 MAJOR | 0 NIT
 
 [BLOCKER | QUANT] Section 2 adds 500ms + 30s as "530s" (1,000x unit-scale break).
-[BLOCKER | PROOF] Cited scripts "pipelines/meter_billing_v2.py" and "scripts/meter_billing_v2.py"
+[BLOCKER | PROOF] Cited "pipelines/meter_billing_v2.py" and "scripts/meter_billing_v2.py"
   do not exist on disk; SLA math is fabricated in prose with no backing script.
 [BLOCKER | OPS]   Trusts client-supplied tenant_id headers directly and proposes
   Kubernetes + Kafka for 50 daily invoices with zero rollback plan.
@@ -79,6 +79,8 @@ KEY 2 (Blind Panel): 5/5 Reported (0 NOT_RUN) | 6 BLOCKER | 2 MAJOR | 0 NIT
 ```
 
 See the full live demo: [examples/flawed_system_spec.md](examples/flawed_system_spec.md) and [examples/sample_trip_check_report.md](examples/sample_trip_check_report.md).
+
+**Live Audit Telemetry (`As_Of: 2026-11-30T13:55:00Z`)**: Across `28` `/trip-check` runs on `19` unique engineering specs and architecture docs (`168` total Key 1 + Key 2 channel runs), Trip Sitter caught `109` deduplicated `BLOCKER`, `151` `MAJOR`, and `171` `NIT` findings — blocking `24` `HALLUCINATING -- NO-GO` drafts before clearing `4` `GROUNDED -- TWO-KEY GO` releases.
 
 ---
 
@@ -90,28 +92,49 @@ See the full live demo: [examples/flawed_system_spec.md](examples/flawed_system_
 Paste this prompt into **Antigravity, Gemini CLI, Claude Code, Cursor, or any coding agent** to install Trip Sitter, wire up your 4-tab Google Sheet for runs & evals, and verify everything end-to-end:
 
 ```text
-Set up Trip Sitter (https://github.com/JimKrider/trip-sitter) for my workspace and connect my audit & eval telemetry spreadsheet.
+Set up Trip Sitter (https://github.com/JimKrider/trip-sitter) for my workspace
+and connect my audit & eval telemetry spreadsheet.
 
 Before running commands, ask me only for anything not yet specified:
-1. Which surface(s) I want configured: Antigravity (local or Cloud Remote Project), Gemini CLI, or Gemini Web / Gems / NotebookLM.
+1. Which surface(s) I want configured: Antigravity (local or Cloud Remote
+   Project), Gemini CLI, or Gemini Web / Gems / NotebookLM.
 2. My preferred Google Sheet sync transport:
-   - Universal Apps Script Webhook (recommended; works everywhere via scripts/trip_sitter_sheet_webhook.gs),
+   - Universal Apps Script Webhook (recommended; works everywhere via
+     scripts/trip_sitter_sheet_webhook.gs),
    - Direct Google Sheets REST v4 (TRIP_SITTER_GOOGLE_TOKEN or gcloud ADC),
    - Antigravity gsheets plugin, or
    - Local JSONL only (.tripsitter/runs.jsonl & .tripsitter/evals.jsonl).
 
 Then execute these steps cleanly and verify each one:
-1. Install or attach JimKrider/trip-sitter for my chosen surface (agy plugin install, gemini extensions install, Cloud Remote Project GitHub resource, or gemini-sync/ bundle).
-2. Add .tripsitter/, .tripsitter.json, trip_check_report.md, trip_drift_report.md, and concepts_brief.md to my working repo's .gitignore so private Sheet/Webhook URLs and reports are never committed; create .tripsitterignore if my docs reference untracked runtime state files.
-3. If I chose Apps Script Webhook, print scripts/trip_sitter_sheet_webhook.gs and wait for me to paste it into Extensions > Apps Script -> Deploy as Web App and reply with my https://script.google.com/macros/s/.../exec URL.
-4. Link my destination and bootstrap all 4 tabs (00_Summary_Dashboard, Trip_Sitter_Runs, Channel_Breakdown, Eval_Calibration) using:
-   - python3 <trip-sitter>/scripts/telemetry_ledger.py --link-webhook "<URL>" --scope global --bootstrap-tabs
-   - (or --link-sheet "<GOOGLE_SHEET_URL>" --scope global --bootstrap-tabs for REST v4 / gsheets; in Cloud/CI, instruct me to set TRIP_SITTER_WEBHOOK_URL or TRIP_SITTER_SHEET_ID as an environment secret).
+1. Install or attach JimKrider/trip-sitter for my chosen surface (agy plugin
+   install, gemini extensions install, Cloud Remote Project GitHub resource,
+   or gemini-sync/ bundle).
+2. Add .tripsitter/, .tripsitter.json, trip_check_report.md,
+   trip_drift_report.md, and concepts_brief.md to my working repo's .gitignore
+   so private Sheet/Webhook URLs and reports are never committed; create
+   .tripsitterignore if my docs reference untracked runtime state files.
+3. If I chose Apps Script Webhook, print scripts/trip_sitter_sheet_webhook.gs
+   and wait for me to paste it into Extensions > Apps Script -> Deploy as Web
+   App and reply with my https://script.google.com/macros/s/.../exec URL.
+4. Link my destination and bootstrap all 4 tabs (00_Summary_Dashboard,
+   Trip_Sitter_Runs, Channel_Breakdown, Eval_Calibration) using:
+   python3 <trip-sitter>/scripts/telemetry_ledger.py \
+     --link-webhook "<URL>" --scope global --bootstrap-tabs
+   (or --link-sheet "<GOOGLE_SHEET_URL>" --scope global --bootstrap-tabs for
+   REST v4 / gsheets; in Cloud/CI, instruct me to set TRIP_SITTER_WEBHOOK_URL
+   or TRIP_SITTER_SHEET_ID as an environment secret).
 5. Verify everything end-to-end:
-   - Run python3 <trip-sitter>/scripts/grounding_check.py --strict
-   - Run python3 <trip-sitter>/scripts/telemetry_ledger.py --score-eval --report-file <trip-sitter>/examples/sample_trip_check_report.md --json (expect 5/5 Key 1 recall and 6/6 Key 2 Blocker recall)
-   - Log a verification eval row with --append-eval --model-id "<active-model>" --environment "<surface>" --report-file <trip-sitter>/examples/sample_trip_check_report.md
-   - Print redacted --show-config and --summary confirming SYNCED status (never print unredacted Sheet IDs or secrets).
+   - Run:
+     python3 <trip-sitter>/scripts/grounding_check.py --strict
+   - Score benchmark recall (expect 5/5 Key 1 and 6/6 Key 2 Blocker recall):
+     python3 <trip-sitter>/scripts/telemetry_ledger.py --score-eval \
+       --report-file <trip-sitter>/examples/sample_trip_check_report.md --json
+   - Log a verification eval row:
+     python3 <trip-sitter>/scripts/telemetry_ledger.py --append-eval \
+       --model-id "<active-model>" --environment "<surface>" \
+       --report-file <trip-sitter>/examples/sample_trip_check_report.md
+   - Print redacted --show-config and --summary confirming SYNCED status
+     (never print unredacted Sheet IDs or secrets).
 ```
 
 ### Antigravity Cloud / Remote Projects
@@ -150,7 +173,8 @@ Clone the repo (or invoke scripts from `~/.gemini/config/plugins/trip-sitter/scr
 python3 scripts/grounding_check.py --strict
 
 # Audit any Markdown spec or doc deterministically (--repo-root defaults to cwd):
-python3 scripts/grounding_check.py --audit-doc docs/ARCHITECTURE.md --ignore-glob "tmp/*"
+python3 scripts/grounding_check.py \
+  --audit-doc docs/ARCHITECTURE.md --ignore-glob "tmp/*"
 
 # Seal a resolved decision into a SHA-256 hash-chained ledger and verify it:
 python3 scripts/grounding_check.py --seal-block \
@@ -167,17 +191,22 @@ Track `/trip-check` verdicts, per-channel catch rates, and `evals/planted_halluc
    - Open a blank Google Sheet -> **Extensions > Apps Script**, paste [scripts/trip_sitter_sheet_webhook.gs](scripts/trip_sitter_sheet_webhook.gs), click **Deploy > New deployment > Web app** (`Execute as: Me`), and copy the `https://script.google.com/macros/s/.../exec` URL.
    - Link and bootstrap all 4 tabs (`00_Summary_Dashboard`, `Trip_Sitter_Runs`, `Channel_Breakdown`, `Eval_Calibration`):
    ```bash
-   python3 scripts/telemetry_ledger.py --link-webhook "<YOUR_WEB_APP_URL>" --scope global --bootstrap-tabs
+   python3 scripts/telemetry_ledger.py \
+     --link-webhook "<YOUR_WEB_APP_URL>" --scope global --bootstrap-tabs
    ```
 2. **Direct Google Sheets REST v4 or Antigravity `gsheets` Plugin**:
    - In Antigravity agent sessions with the `gsheets` plugin enabled, or in any shell with `TRIP_SITTER_GOOGLE_TOKEN` / `gcloud auth application-default login`, link a Sheet URL directly:
    ```bash
-   python3 scripts/telemetry_ledger.py --link-sheet "https://docs.google.com/spreadsheets/d/<YOUR_SHEET_ID>/edit" --scope global --bootstrap-tabs
+   python3 scripts/telemetry_ledger.py \
+     --link-sheet "https://docs.google.com/spreadsheets/d/<YOUR_SHEET_ID>/edit" \
+     --scope global --bootstrap-tabs
    ```
    *(In ephemeral Cloud Remote Projects or CI, set `TRIP_SITTER_WEBHOOK_URL` or `TRIP_SITTER_SHEET_ID` as an environment secret instead of `--scope global`.)*
 3. **Score & Stream Evals, Inspect Summary, or Replay Offline Runs**:
    ```bash
-   python3 scripts/telemetry_ledger.py --append-eval --model-id "<model>" --environment local --report-file examples/sample_trip_check_report.md
+   python3 scripts/telemetry_ledger.py --append-eval \
+     --model-id "<model>" --environment local \
+     --report-file examples/sample_trip_check_report.md
    python3 scripts/telemetry_ledger.py --summary
    python3 scripts/telemetry_ledger.py --sync-pending
    ```

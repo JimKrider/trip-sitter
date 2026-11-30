@@ -242,16 +242,31 @@ class TestTelemetryLedger(unittest.TestCase):
             self.assertEqual(len(captured[0]["eval_row"]), 15)
 
     def test_zero_hardcoded_sheet_ids_repo_wide(self) -> None:
-        for rel in (
-            "skills/trip-check/SKILL.md",
-            "scripts/telemetry_ledger.py",
-            "README.md",
-            "GEMINI.md",
-        ):
-            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        live_webhook_re = ledger.re.compile(
+            r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]{20,}/exec"
+        )
+        proc = subprocess.run(
+            ["git", "ls-files"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+        )
+        for rel in proc.stdout.splitlines():
+            if not rel or rel.startswith("tests/"):
+                continue
+            path = REPO_ROOT / rel
+            if not path.is_file():
+                continue
+            text = path.read_text(encoding="utf-8", errors="ignore")
             self.assertIsNone(
                 ledger.SHEET_URL_ID_RE.search(text),
                 f"Unexpected hardcoded Sheet ID in {rel}",
+            )
+            self.assertIsNone(
+                live_webhook_re.search(text),
+                f"Unexpected hardcoded Apps Script Webhook ID in {rel}",
             )
 
 
