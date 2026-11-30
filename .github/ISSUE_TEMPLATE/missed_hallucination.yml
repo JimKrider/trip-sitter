@@ -1,0 +1,33 @@
+name: Missed Hallucination Report
+description: Report a real hallucination, modeling error, or doc bug that slipped past Trip Sitter.
+title: "[Missed Hallucination]: "
+labels: ["eval", "missed-hallucination"]
+body:
+  - type: dropdown
+    id: channel
+    attributes:
+      label: Which key or channel should have caught this?
+      options:
+        - Key 1 (scripts/grounding_check.py)
+        - QUANT (trip-quant)
+        - PROOF (trip-proof)
+        - DOCS (trip-docs)
+        - OPS (trip-ops)
+        - SYNC (trip-sync)
+        - New optional channel idea
+    validations:
+      required: true
+  - type: textarea
+    id: snippet
+    attributes:
+      label: Minimal Sanitized Snippet
+      description: Paste a small, non-confidential snippet showing the flaw that slipped through.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Finding & Why It Matters
+      description: Describe the defect and whether it can be checked deterministically in Key 1 Python code.
+    validations:
+      required: true

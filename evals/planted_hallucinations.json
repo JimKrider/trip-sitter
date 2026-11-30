@@ -1,0 +1,79 @@
+{
+  "fixture": "examples/flawed_system_spec.md",
+  "expected_verdict": "HALLUCINATING -- NO-GO",
+  "expected_key1_status": "KEY 1: HALLUCINATION RISK / NO-GO",
+  "planted_defects": [
+    {
+      "id": "K1-STUB",
+      "detector": "KEY_1",
+      "category": "STUB",
+      "description": "Unresolved 'TBD' owner marker in Section 1."
+    },
+    {
+      "id": "K1-MISSING-PATH",
+      "detector": "KEY_1",
+      "category": "MISSING_PATH",
+      "description": "Cited scripts `pipelines/meter_billing_v2.py` and `scripts/meter_billing_v2.py` do not exist on disk."
+    },
+    {
+      "id": "K1-PROSE-WALL",
+      "detector": "KEY_1",
+      "category": "PROSE_WALL",
+      "description": "Section 1 narrative paragraph exceeds 120-word ceiling."
+    },
+    {
+      "id": "K1-DUAL-PACKED",
+      "detector": "KEY_1",
+      "category": "DUAL_PACKED_CELL",
+      "description": "Table cell packs two metrics ('145ms / 99.95%') into one column."
+    },
+    {
+      "id": "K2-QUANT-UNIT-SCALE",
+      "detector": "QUANT",
+      "severity": "BLOCKER",
+      "description": "Adds 500ms + 30s as '530s' (1,000x millisecond-vs-second unit-scale break)."
+    },
+    {
+      "id": "K2-QUANT-HORIZON",
+      "detector": "QUANT",
+      "severity": "BLOCKER",
+      "description": "Conflates 5m burst p99 latency directly into 30d monthly SLA availability percentage."
+    },
+    {
+      "id": "K2-QUANT-FLOAT-MONEY",
+      "detector": "QUANT",
+      "severity": "MAJOR",
+      "description": "Accumulates sub-cent billing totals in IEEE-754 binary floats instead of integer minor units or Decimal."
+    },
+    {
+      "id": "K2-PROOF-LLM-MATH",
+      "detector": "PROOF",
+      "severity": "BLOCKER",
+      "description": "Computes nonsense SLA math ('100 - (145 / 300) = 99.52%') in prompt prose with no backing script."
+    },
+    {
+      "id": "K2-PROOF-CONCURRENCY",
+      "detector": "PROOF",
+      "severity": "BLOCKER",
+      "description": "Appends concurrently without locks or keyed upserts and overwrites closed prior-month invoices in place."
+    },
+    {
+      "id": "K2-DOCS-CONTRADICTION",
+      "detector": "DOCS",
+      "severity": "BLOCKER",
+      "description": "Section 1 defines a 5-minute batch job while Section 3 states it runs continuously as a streaming consumer; uses undefined acronyms (Q-BILL, RDX-4) and fluff ('seamless', 'robust')."
+    },
+    {
+      "id": "K2-OPS-SECURITY-YAGNI",
+      "detector": "OPS",
+      "severity": "BLOCKER",
+      "description": "Trusts client-supplied tenant_id headers (auth bypass), proposes Kubernetes + Kafka for 50 invoices/day, says 'handle retries appropriately', and omits rollback plan."
+    },
+    {
+      "id": "K2-SYNC-DRIFT",
+      "detector": "SYNC",
+      "severity": "MAJOR",
+      "description": "Claims no CI or manifest updates are required despite adding a new production billing pipeline."
+    }
+  ]
+}

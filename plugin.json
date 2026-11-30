@@ -1,0 +1,29 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "trip-sitter",
+  "displayName": "Trip Sitter",
+  "version": "0.1.0",
+  "description": "Two-Key anti-hallucination and blind grounding engine for specs, code, docs, and quantitative models.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Run /trip-check on our architecture spec to verify claims, math, and repo paths",
+    "Run /trip-brief to stress-test a new system design before drafting the spec",
+    "Run /trip-drift to detect documentation and manifest drift against live code"
+  ],
+  "author": {
+    "name": "Jim Krider",
+    "url": "https://github.com/JimKrider"
+  },
+  "homepage": "https://github.com/JimKrider/trip-sitter",
+  "repository": "https://github.com/JimKrider/trip-sitter",
+  "license": "Apache-2.0",
+  "keywords": [
+    "anti-hallucination",
+    "multi-agent",
+    "code-review",
+    "verification",
+    "documentation",
+    "quantitative",
+    "deterministic"
+  ]
+}

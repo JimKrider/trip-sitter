@@ -1,0 +1,32 @@
+name: False Positive / Over-Flag Report
+description: Report a noisy BLOCKER or Key 1 failure that fired on valid documentation or code.
+title: "[False Positive]: "
+labels: ["eval", "false-positive"]
+body:
+  - type: dropdown
+    id: channel
+    attributes:
+      label: Which key or channel over-fired?
+      options:
+        - Key 1 (scripts/grounding_check.py)
+        - QUANT (trip-quant)
+        - PROOF (trip-proof)
+        - DOCS (trip-docs)
+        - OPS (trip-ops)
+        - SYNC (trip-sync)
+    validations:
+      required: true
+  - type: textarea
+    id: snippet
+    attributes:
+      label: Minimal Valid Input That Triggered the Alert
+      description: Paste the exact snippet or table row that was falsely flagged.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Observed Output vs. Expected Behavior
+      description: Paste the finding text and explain why it should pass or be downgraded to NIT.
+    validations:
+      required: true

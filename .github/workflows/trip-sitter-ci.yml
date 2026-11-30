@@ -1,0 +1,31 @@
+name: Trip Sitter Key 1 CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  grounding-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Key 1 strict plugin & hygiene gate
+        run: python3 scripts/grounding_check.py --strict
+
+      - name: Audit architecture and README documentation
+        run: |
+          python3 scripts/grounding_check.py --audit-doc docs/ARCHITECTURE.md
+          python3 scripts/grounding_check.py --audit-doc README.md
+
+      - name: Run unit & ledger tamper-detection tests
+        run: python3 -m unittest discover -s tests -v

@@ -1,0 +1,13 @@
+Trip Sitter
+Copyright 2026 Jim Krider
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Architectural Inspiration Attribution:
+The context-isolated blind reviewer pattern implemented in this repository was
+inspired by Dave Rensin's essay "Elephants, Goldfish, and the New Golden Age of
+Software Engineering" and the open-source Elephant-Goldfish Model
+(https://github.com/google/elephant-goldfish-model, Apache-2.0).
+
+All agents, skills, deterministic validators, standards, tests, and
+documentation in Trip Sitter are authored independently from scratch.
