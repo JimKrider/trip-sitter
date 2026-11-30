@@ -11,6 +11,8 @@
   <a href="#slash-commands">Commands</a> &ensp;·&ensp;
   <a href="#the-five-blind-channels">Five Channels</a> &ensp;·&ensp;
   <a href="#quickstart">Quickstart</a> &ensp;·&ensp;
+  <a href="https://github.com/JimKrider/trip-sitter/wiki">Wiki</a> &ensp;·&ensp;
+  <a href="https://github.com/JimKrider/trip-sitter/discussions">Discussions</a> &ensp;·&ensp;
   <a href="docs/ARCHITECTURE.md">Architecture</a> &ensp;·&ensp;
   <a href="https://github.com/JimKrider/trip-sitter/actions/workflows/trip-sitter-ci.yml">Key 1 CI</a> &ensp;·&ensp;
   <a href="LICENSE">Apache 2.0</a>
@@ -112,6 +114,8 @@ python3 scripts/grounding_check.py --verify-ledger GROUNDING_LEDGER.md
 
 ## Architecture, Standards & Attribution
 
+- Guides & onboarding: [Trip Sitter Wiki](https://github.com/JimKrider/trip-sitter/wiki) (Cloud/Local Quickstart, Domain Packs, Calibration)
+- Feedback & roadmap: [GitHub Discussions](https://github.com/JimKrider/trip-sitter/discussions)
 - System architecture, Key 1 invariants, and SHA-256 ledger math: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Planted-hallucination benchmark suite: [evals/README.md](evals/README.md) and [evals/planted_hallucinations.json](evals/planted_hallucinations.json)
 - Universal standards: [architecture-spec.md](resources/standards/architecture-spec.md), [quantitative-spec.md](resources/standards/quantitative-spec.md), [implementation-plan.md](resources/standards/implementation-plan.md), [grounding-ledger.md](resources/standards/grounding-ledger.md)
