@@ -252,10 +252,19 @@ def build_expected_bundle(
         "   - **DOCS** (`agent__trip-docs.md`): Internal contradictions, corrupted edits, undefined jargon, prose walls, and ambiguous specs.\n"
         "   - **OPS** (`agent__trip-ops.md`): YAGNI over-engineering, security boundaries, unmade decisions, multi-writer collisions, and missing rollbacks.\n"
         "   - **SYNC** (`agent__trip-sync.md`): Cross-file, cross-manifest, and downstream ripple drift.\n"
-        "3. **Strict Honesty Rules**:\n"
+        "3. **Strict Honesty & Browser-Mode Disclosure**:\n"
+        "   - Browser surfaces (Gemini Web, Gems, NotebookLM) run in **single-context 5-lens advisory mode**: because you cannot execute `scripts/grounding_check.py` (Key 1) or spawn isolated zero-history subagents (Key 2), always report Key 1 and isolated Key 2 execution as `NOT_RUN` and never grant `GROUNDED -- TWO-KEY GO` without local/CI verification.\n"
         "   - Never perform unverified mental math; show formulas explicitly or request Python verification.\n"
-        "   - If you cannot inspect live repository files or run `scripts/grounding_check.py`, mark those checks `NOT_RUN` rather than claiming zero issues.\n"
-        "   - Emit uppercase ASCII status tokens only (`GROUNDED`, `DRIFTING`, `HALLUCINATING`, `BLOCKER`, `MAJOR`, `NIT`, `NOT_RUN`, `IN_SYNC`, `OUT_OF_SYNC`). Never emit Unicode emojis.\n\n"
+        "   - Emit uppercase ASCII status tokens only (`GO`, `NO-GO`, `GROUNDED -- TWO-KEY GO`, `DRIFTING -- REVISE`, `HALLUCINATING -- NO-GO`, `BLOCKER`, `MAJOR`, `NIT`, `NOT_RUN`, `IN_SYNC`, `OUT_OF_SYNC`). Never emit Unicode emojis.\n\n"
+        "## Exporting Runs & Evals to Your Google Sheet\n\n"
+        "At the end of every review or benchmark pass, emit a compact **Spreadsheet Export Block** so the user can log the result into their linked Google Sheet from any terminal (via `--link-webhook` / `telemetry_ledger.py`) or paste directly into `Trip_Sitter_Runs` / `Eval_Calibration`:\n\n"
+        "```bash\n"
+        "python3 scripts/telemetry_ledger.py --append-run \\\n"
+        "  --target \"<doc-name>\" --verdict \"<DRIFTING -- REVISE|HALLUCINATING -- NO-GO>\" \\\n"
+        "  --key1-status NOT_RUN --channels-reported \"5/5 advisory (isolated NOT_RUN)\" \\\n"
+        "  --blockers <N> --majors <N> --nits <N> --environment gemini-web \\\n"
+        "  --summary-notes \"<one-line summary>\"\n"
+        "```\n\n"
         "## Sync & Drift Check Protocol\n\n"
         "Every attached Trip Sitter file begins with a GitHub Source URL and a 16-character `Source SHA-256` hash.\n\n"
         "- **This bundle's fingerprint (`bundle_tree_sha256`)**: `"
@@ -470,20 +479,31 @@ def build_zip(
     zip_path: Path,
     expected_files: dict[str, str],
     bundle_dir_name: str = DEFAULT_BUNDLE_DIR,
+    include_checker_script: bool = True,
 ) -> dict[str, Any]:
-    """Write a deterministic zip archive of expected_files."""
+    """Write a deterministic zip archive of expected_files plus standalone sync verifier."""
     zip_path.parent.mkdir(parents=True, exist_ok=True)
+    entry_count = 0
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for name in sorted(expected_files.keys()):
             info = zipfile.ZipInfo(f"{bundle_dir_name}/{name}")
             info.date_time = (2026, 1, 1, 0, 0, 0)
             info.compress_type = zipfile.ZIP_DEFLATED
             zf.writestr(info, expected_files[name].encode("utf-8"))
+            entry_count += 1
+        if include_checker_script:
+            script_self = Path(__file__).resolve()
+            if script_self.is_file():
+                s_info = zipfile.ZipInfo("sync_gemini_bundle.py")
+                s_info.date_time = (2026, 1, 1, 0, 0, 0)
+                s_info.compress_type = zipfile.ZIP_DEFLATED
+                zf.writestr(s_info, script_self.read_bytes())
+                entry_count += 1
     return {
         "zip_path": str(zip_path),
         "zip_bytes": zip_path.stat().st_size,
         "zip_sha256": sha256_bytes(zip_path.read_bytes()),
-        "entry_count": len(expected_files),
+        "entry_count": entry_count,
     }
 
 

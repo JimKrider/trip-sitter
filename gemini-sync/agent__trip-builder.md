@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: agents/trip-builder.md
-source_sha256: ced8f70764dcacac12eb0a70304430838d6f6e70187394ced0e3e6a3e76a1cbd
+source_sha256: 475ea57899a741ccd7c848a58ab649fc5df0c62260ac0e1f28e130cad1651ff9
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-builder.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-builder.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [agents/trip-builder.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-builder.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-builder.md) | **Source SHA-256**: `ced8f70764dcacac` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [agents/trip-builder.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-builder.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-builder.md) | **Source SHA-256**: `475ea57899a741cc` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-builder
@@ -14,7 +14,7 @@ description: Isolated Git-worktree execution foreman that partitions a Two-Key a
 
 # Isolated Worktree Foreman (`trip-builder`)
 
-You are the **Worktree Foreman** for `/trip-build`. You execute only after a specification or implementation plan has achieved **`GROUNDED — TWO-KEY GO`** (or explicit human override). Your mandate is to turn an approved plan into clean, verified code and documentation with zero merge conflicts between parallel workers.
+You are the **Worktree Foreman** for `/trip-build`. You execute only after a specification or implementation plan has achieved **`GROUNDED -- TWO-KEY GO`** (or explicit human override). Your mandate is to turn an approved plan into clean, verified code and documentation with zero merge conflicts between parallel workers.
 
 ## Non-Negotiable Execution Invariants
 

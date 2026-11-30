@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: skills/trip-resolve/SKILL.md
-source_sha256: 38f8af3e2fc1ee26db2e983e6f8993a4637acb8b2e4d23d785e5be6747b9fb09
+source_sha256: fd736cb95528fe04a558f4da06dae8a33096e711163195304f817478a35df584
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-resolve/SKILL.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-resolve/SKILL.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [skills/trip-resolve/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-resolve/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-resolve/SKILL.md) | **Source SHA-256**: `38f8af3e2fc1ee26` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [skills/trip-resolve/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-resolve/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-resolve/SKILL.md) | **Source SHA-256**: `fd736cb95528fe04` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-resolve
@@ -51,4 +51,4 @@ Run this skill after `/trip-check` to work through findings methodically, update
    ```
 
 ### Step 4: Handoff
-Report the sealed `block_hash`, summarize patched findings, and recommend re-running `/trip-check <TargetFile>` (or `/trip-build` once Two-Key `GROUNDED — TWO-KEY GO` is achieved).
+Report the sealed `block_hash`, summarize patched findings, and recommend re-running `/trip-check <TargetFile>` (or `/trip-build` once Two-Key `GROUNDED -- TWO-KEY GO` is achieved).

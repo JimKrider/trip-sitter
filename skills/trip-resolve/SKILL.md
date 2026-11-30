@@ -42,4 +42,4 @@ Run this skill after `/trip-check` to work through findings methodically, update
    ```
 
 ### Step 4: Handoff
-Report the sealed `block_hash`, summarize patched findings, and recommend re-running `/trip-check <TargetFile>` (or `/trip-build` once Two-Key `GROUNDED — TWO-KEY GO` is achieved).
+Report the sealed `block_hash`, summarize patched findings, and recommend re-running `/trip-check <TargetFile>` (or `/trip-build` once Two-Key `GROUNDED -- TWO-KEY GO` is achieved).

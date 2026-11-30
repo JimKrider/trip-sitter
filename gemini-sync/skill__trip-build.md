@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: skills/trip-build/SKILL.md
-source_sha256: 559916373fbeb28d2e11e004f51a4d3a4d535e8da5bacefbfad17a4716e6dd20
+source_sha256: fcd274fe47a965864a2d43b7d401f311012e7ff2c77effee8a9f506d6ca4afa9
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-build/SKILL.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-build/SKILL.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [skills/trip-build/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-build/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-build/SKILL.md) | **Source SHA-256**: `559916373fbeb28d` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [skills/trip-build/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-build/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-build/SKILL.md) | **Source SHA-256**: `fcd274fe47a96586` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-build
@@ -14,7 +14,7 @@ description: Transition a Two-Key approved spec into isolated Git-worktree execu
 
 # Isolated Worktree Execution (`/trip-build`)
 
-Run this skill only after a specification or implementation plan has passed `/trip-check` (`GROUNDED — TWO-KEY GO`) or received explicit human authorization to build.
+Run this skill only after a specification or implementation plan has passed `/trip-check` (`GROUNDED -- TWO-KEY GO`) or received explicit human authorization to build.
 
 ## Inputs
 

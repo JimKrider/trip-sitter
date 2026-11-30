@@ -1,7 +1,7 @@
 description = "Draft a grounded engineering, documentation, or quantitative specification section-by-section."
 prompt = """
-Read and execute the full workflow in skills/trip-draft/SKILL.md for the specification request below.
-Verify every referenced path and symbol against the live repository and produce design_spec.md.
+Activate the `trip-draft` skill (or read `skills/trip-draft/SKILL.md` from the installed `trip-sitter` extension directory).
+Verify every referenced path and symbol against the live repository (`--repo-root .`) and produce `design_spec.md`.
 
 User arguments: {{args}}
 """

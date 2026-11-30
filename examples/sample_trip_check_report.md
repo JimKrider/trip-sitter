@@ -1,7 +1,7 @@
 # Sample `/trip-check` Report: `examples/flawed_system_spec.md`
 
 - **FINAL VERDICT**: `HALLUCINATING -- NO-GO`
-- **KEY 1 STATUS (`scripts/grounding_check.py`)**: `NO-GO` (`4` deterministic findings)
+- **KEY 1 STATUS (`scripts/grounding_check.py`)**: `NO-GO` (`5` deterministic findings)
 - **KEY 2 STATUS (`trip-sitter` Blind Panel)**: `NO-GO` (`6` Blockers, `2` Major, `0` Nits)
 - **DOC SHA-256**: `71c07fb725a3becda30e8db93ce7e69bc2ca25fde1af3cf8d3e235c591cbae56`
 - **CHANNEL COVERAGE**: `5/5` Reported (`0` `NOT_RUN`)
@@ -10,7 +10,7 @@
 
 ## Executive Summary
 
-- **Key 1 Deterministic Failure**: Four mechanical violations block approval before LLM review begins, including an unresolved owner stub, a nonexistent script path, a 122-word prose wall, and a dual-packed numeric table cell.
+- **Key 1 Deterministic Failure**: Five mechanical violations block approval before LLM review begins, including an unresolved owner stub, two nonexistent script paths, a 122-word prose wall, and a dual-packed numeric table cell.
 - **Quantitative & Logic Breakdown**: Section 2 commits a `1,000x` millisecond-vs-second unit-scale break (`500ms + 30s = 530s`), blends 5m burst latency directly into 30d monthly SLA percentages, and accumulates billing money in binary floats.
 - **Contradictions, Security & YAGNI**: Section 1 specifies a 5-minute batch job while Section 3 describes a continuous streaming worker, trusts client-supplied `tenant_id` headers directly, and proposes Kubernetes plus Kafka for 50 daily invoices with zero rollback plan.
 - **Remediation Path**: Resolve all `BLOCKER` items, back SLA math with a deterministic query, enforce authenticated tenant resolution and immutable closed-month invoices, and re-run `/trip-check` before sealing `GROUNDING_LEDGER.md`.
@@ -21,7 +21,7 @@
 
 | Channel | Status | Blockers | Major | Nits |
 | :--- | :---: | :---: | :---: | :---: |
-| **KEY 1 (`grounding_check.py`)** | `NO-GO` | 4 | 0 | 0 |
+| **KEY 1 (`grounding_check.py`)** | `NO-GO` | 5 | 0 | 0 |
 | **QUANT (`trip-quant`)** | `NO-GO` | 2 | 1 | 0 |
 | **PROOF (`trip-proof`)** | `NO-GO` | 2 | 0 | 0 |
 | **DOCS (`trip-docs`)** | `NO-GO` | 1 | 0 | 0 |
@@ -39,6 +39,7 @@ KEY 1: HALLUCINATION RISK / NO-GO
   [FAIL] MISSING_PATH (line 9): Cited file path `pipelines/meter_billing_v2.py` does not exist on disk.
   [FAIL] PROSE_WALL (line 9): Paragraph has 122 words (cap: 120). Break into bold-lead-in takeaways or bullets.
   [FAIL] DUAL_PACKED_CELL (line 15, col 1): Multiple slash-packed numbers in cell '145ms / 99.95%'. Use one number per cell.
+  [FAIL] MISSING_PATH (line 21): Cited file path `scripts/meter_billing_v2.py` does not exist on disk.
 ```
 
 ---

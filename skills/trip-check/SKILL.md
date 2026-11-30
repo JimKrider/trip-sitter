@@ -15,7 +15,7 @@ Run this skill whenever auditing a specification, codebase architecture, quantit
   - `full`: `trip-quant`, `trip-proof`, `trip-docs`, `trip-ops`, `trip-sync`
   - `quorum`: `full` with 2 independent blind passes on `trip-quant` and `trip-proof`
   - `--only <csv>`: explicit subset (e.g., `quant,proof`)
-- **`Standard`** (optional): Universal standard under `../../resources/standards/` ([architecture-spec.md](../../resources/standards/architecture-spec.md), [quantitative-spec.md](../../resources/standards/quantitative-spec.md), [implementation-plan.md](../../resources/standards/implementation-plan.md)) and/or an optional domain pack such as [packs/finance-crypto.md](../../resources/standards/packs/finance-crypto.md).
+- **`--standard <path>`** (optional): Universal standard under `../../resources/standards/` ([architecture-spec.md](../../resources/standards/architecture-spec.md), [quantitative-spec.md](../../resources/standards/quantitative-spec.md), [implementation-plan.md](../../resources/standards/implementation-plan.md)) and/or an optional domain pack such as [packs/finance-crypto.md](../../resources/standards/packs/finance-crypto.md).
 
 ## Execution Protocol
 
@@ -45,5 +45,20 @@ If the current harness does not support nested subagent dispatch, spawn the requ
    - Key 1 status, Key 2 channel coverage (explicitly calling out any `NOT_RUN` channels), and finding counts (`BLOCKER` / `MAJOR` / `NIT`)
    - Link to `trip_check_report.md` and prompt to run `/trip-resolve` to address blockers.
 
-### Step 4: Optional User-Configured Telemetry Setting
-Run telemetry is opt-in and never hardcoded inside this skill. If the user has linked a spreadsheet via `scripts/telemetry_ledger.py --link-sheet "<GOOGLE_SHEET_URL>" --scope global|repo` (check with `python3 scripts/telemetry_ledger.py --show-config`), append the completed verdict using `scripts/telemetry_ledger.py --append-run`. When unlinked (`enabled: false`), skip cleanly with zero errors.
+### Step 4: Optional User-Configured Telemetry & Eval Streaming
+Run telemetry is strictly opt-in with zero hardcoded sheet or webhook IDs. Resolve `telemetry_ledger.py` from the plugin root (`../../scripts/telemetry_ledger.py` when mounted as a plugin or sibling Cloud repo) and check status with `python3 <plugin-root>/scripts/telemetry_ledger.py --show-config`.
+
+When `enabled: true`, append the completed verdict (and optional `--channels-json` array of `{"channel","status","blockers","majors","nits","key_finding"}` objects):
+
+```bash
+python3 <plugin-root>/scripts/telemetry_ledger.py --append-run \
+  --target <TargetFile> \
+  --verdict "<GROUNDED -- TWO-KEY GO|DRIFTING -- REVISE|HALLUCINATING -- NO-GO>" \
+  --key1-status "<GO|NO-GO|NOT_RUN>" \
+  --channels-reported "<5/5 (0 NOT_RUN)>" \
+  --blockers <N> --majors <N> --nits <N> \
+  --environment "<antigravity|gemini-cli|cloud|ci|local>" \
+  --report-file trip_check_report.md
+```
+
+For benchmark runs against `evals/planted_hallucinations.json`, stream calibrated Recall/FDR metrics directly into `Eval_Calibration` via `--append-eval --model-id <model> --report-file trip_check_report.md --k2-blocker-fp <N>`. When unlinked (`enabled: false`), skip cleanly with zero errors.

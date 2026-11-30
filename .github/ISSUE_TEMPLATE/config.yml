@@ -1,1 +1,8 @@
 blank_issues_enabled: true
+contact_links:
+  - name: GitHub Discussions (Q&A, Ideas, Show & Tell)
+    url: https://github.com/JimKrider/trip-sitter/discussions
+    about: Ask onboarding questions, propose domain packs, or share caught hallucinations.
+  - name: Trip Sitter Wiki (Quickstart, Telemetry & Gemini Sync)
+    url: https://github.com/JimKrider/trip-sitter/wiki
+    about: Read step-by-step setup guides for Antigravity, Gemini CLI, Gems/NotebookLM, and Google Sheets.

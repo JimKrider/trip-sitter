@@ -5,7 +5,7 @@ description: Transition a Two-Key approved spec into isolated Git-worktree execu
 
 # Isolated Worktree Execution (`/trip-build`)
 
-Run this skill only after a specification or implementation plan has passed `/trip-check` (`GROUNDED — TWO-KEY GO`) or received explicit human authorization to build.
+Run this skill only after a specification or implementation plan has passed `/trip-check` (`GROUNDED -- TWO-KEY GO`) or received explicit human authorization to build.
 
 ## Inputs
 

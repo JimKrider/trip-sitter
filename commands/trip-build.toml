@@ -1,6 +1,6 @@
 description = "Partition a Two-Key approved plan into 0%-overlap Git worktree slices and verify each slice deterministically."
 prompt = """
-Read and execute the full workflow in skills/trip-build/SKILL.md for the approved plan below.
+Activate the `trip-build` skill (or read `skills/trip-build/SKILL.md` from the installed `trip-sitter` extension directory).
 Enforce 0% file overlap across slices, run deterministic tests per slice, and gate merge with PROOF and SYNC checks.
 
 User arguments: {{args}}

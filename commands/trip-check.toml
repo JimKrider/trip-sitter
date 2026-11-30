@@ -1,8 +1,10 @@
-description = "Run Trip Sitter Two-Key hallucination and grounding audit (Key 1 deterministic check + Key 2 five blind channels)."
+description = "Run Trip Sitter Two-Key hallucination and grounding audit (Key 1 deterministic check + Key 2 five blind channels + optional telemetry)."
 prompt = """
-Read and execute the full workflow in skills/trip-check/SKILL.md for the user target below.
-Run Key 1 deterministic grounding (scripts/grounding_check.py --audit-doc <target> --json) first, then apply the Key 2 blind channel protocol and NOT_RUN honesty rules.
-Write the compiled report to trip_check_report.md and reply concisely with the Two-Key Verdict and finding counts.
+Activate the `trip-check` skill (or read `skills/trip-check/SKILL.md` from the installed `trip-sitter` extension directory).
+1. Run Key 1 deterministic grounding first: `python3 <extension-root>/scripts/grounding_check.py --audit-doc <target> --repo-root . --json`.
+2. Execute the Key 2 blind channel protocol and strict `NOT_RUN` honesty rules.
+3. Write the compiled report to `trip_check_report.md` and reply concisely with the Two-Key Verdict and finding counts.
+4. If the user linked telemetry (`<extension-root>/scripts/telemetry_ledger.py --show-config`), append the run with `--append-run --environment gemini-cli` (or `--append-eval` for benchmark fixtures).
 
 User arguments: {{args}}
 """

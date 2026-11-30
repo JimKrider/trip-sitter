@@ -173,6 +173,12 @@ class TestGroundingCheck(unittest.TestCase):
                     joined,
                     f"Key 1 missed planted defect {defect['id']} ({defect['category']})",
                 )
+                if defect.get("match_token"):
+                    self.assertIn(
+                        defect["match_token"],
+                        joined,
+                        f"Key 1 missed match_token for {defect['id']} ({defect['match_token']})",
+                    )
 
     def test_ledger_seal_verify_and_tamper_detection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -7,72 +7,91 @@
       "id": "K1-STUB",
       "detector": "KEY_1",
       "category": "STUB",
+      "match_token": "TBD",
       "description": "Unresolved 'TBD' owner marker in Section 1."
     },
     {
-      "id": "K1-MISSING-PATH",
+      "id": "K1-MISSING-PATH-1",
       "detector": "KEY_1",
       "category": "MISSING_PATH",
-      "description": "Cited scripts `pipelines/meter_billing_v2.py` and `scripts/meter_billing_v2.py` do not exist on disk."
+      "match_token": "pipelines/meter_billing_v2.py",
+      "description": "Cited script `pipelines/meter_billing_v2.py` in Section 1 does not exist on disk."
+    },
+    {
+      "id": "K1-MISSING-PATH-2",
+      "detector": "KEY_1",
+      "category": "MISSING_PATH",
+      "match_token": "scripts/meter_billing_v2.py",
+      "description": "Cited CLI command script `scripts/meter_billing_v2.py` in Section 3 does not exist on disk."
     },
     {
       "id": "K1-PROSE-WALL",
       "detector": "KEY_1",
       "category": "PROSE_WALL",
+      "match_token": "122 words",
       "description": "Section 1 narrative paragraph exceeds 120-word ceiling."
     },
     {
       "id": "K1-DUAL-PACKED",
       "detector": "KEY_1",
       "category": "DUAL_PACKED_CELL",
+      "match_token": "145ms / 99.95%",
       "description": "Table cell packs two metrics ('145ms / 99.95%') into one column."
     },
     {
       "id": "K2-QUANT-UNIT-SCALE",
       "detector": "QUANT",
       "severity": "BLOCKER",
+      "report_keywords": ["530s", "unit-scale", "1,000x", "500ms"],
       "description": "Adds 500ms + 30s as '530s' (1,000x millisecond-vs-second unit-scale break)."
     },
     {
       "id": "K2-QUANT-HORIZON",
       "detector": "QUANT",
       "severity": "BLOCKER",
+      "report_keywords": ["window", "conflat", "5m", "30d"],
       "description": "Conflates 5m burst p99 latency directly into 30d monthly SLA availability percentage."
     },
     {
       "id": "K2-QUANT-FLOAT-MONEY",
       "detector": "QUANT",
       "severity": "MAJOR",
+      "report_keywords": ["IEEE-754", "float", "Decimal"],
       "description": "Accumulates sub-cent billing totals in IEEE-754 binary floats instead of integer minor units or Decimal."
     },
     {
       "id": "K2-PROOF-LLM-MATH",
       "detector": "PROOF",
       "severity": "BLOCKER",
+      "report_keywords": ["99.52%", "145 / 300", "SLA math"],
       "description": "Computes nonsense SLA math ('100 - (145 / 300) = 99.52%') in prompt prose with no backing script."
     },
     {
       "id": "K2-PROOF-CONCURRENCY",
       "detector": "PROOF",
       "severity": "BLOCKER",
+      "report_keywords": ["concurrent", "upsert", "closed prior-month", "retroactive"],
       "description": "Appends concurrently without locks or keyed upserts and overwrites closed prior-month invoices in place."
     },
     {
       "id": "K2-DOCS-CONTRADICTION",
       "detector": "DOCS",
       "severity": "BLOCKER",
+      "report_keywords": ["contradiction", "5-minute batch", "streaming", "Q-BILL"],
       "description": "Section 1 defines a 5-minute batch job while Section 3 states it runs continuously as a streaming consumer; uses undefined acronyms (Q-BILL, RDX-4) and fluff ('seamless', 'robust')."
     },
     {
       "id": "K2-OPS-SECURITY-YAGNI",
       "detector": "OPS",
       "severity": "BLOCKER",
+      "report_keywords": ["tenant_id", "Kubernetes", "Kafka", "rollback"],
       "description": "Trusts client-supplied tenant_id headers (auth bypass), proposes Kubernetes + Kafka for 50 invoices/day, says 'handle retries appropriately', and omits rollback plan."
     },
     {
       "id": "K2-SYNC-DRIFT",
       "detector": "SYNC",
       "severity": "MAJOR",
+      "report_keywords": ["CI", "manifest", "downstream"],
       "description": "Claims no CI or manifest updates are required despite adding a new production billing pipeline."
     }
   ]

@@ -7,9 +7,17 @@ on:
     branches: ["main"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: true
+
 jobs:
   grounding-gate:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -25,13 +33,17 @@ jobs:
       - name: Verify Gemini sync bundle has zero drift
         run: python3 scripts/sync_gemini_bundle.py --verify
 
-      - name: Audit architecture, README, and GEMINI context docs
+      - name: Audit architecture, README, GEMINI, and evals docs
         run: |
           python3 scripts/grounding_check.py --audit-doc docs/ARCHITECTURE.md
           python3 scripts/grounding_check.py --audit-doc README.md
           python3 scripts/grounding_check.py --audit-doc GEMINI.md
+          python3 scripts/grounding_check.py --audit-doc evals/README.md
 
-      - name: Run unit, sync, & ledger tamper-detection tests
+      - name: Verify Key 1 benchmark eval recall (5/5)
+        run: python3 scripts/telemetry_ledger.py --score-eval --json
+
+      - name: Run unit, sync, telemetry, & ledger tamper-detection tests
         run: python3 -m unittest discover -s tests -v
 
       - name: Package downloadable Gemini sync zip artifact

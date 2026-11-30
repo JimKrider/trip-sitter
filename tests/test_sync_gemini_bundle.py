@@ -67,13 +67,14 @@ class TestSyncGeminiBundle(unittest.TestCase):
             expected, manifest = sgb.build_expected_bundle(REPO_ROOT)
             zip_meta = sgb.build_zip(zip_out, expected)
             self.assertTrue(zip_out.is_file())
-            self.assertEqual(zip_meta["entry_count"], len(expected))
+            self.assertEqual(zip_meta["entry_count"], len(expected) + 1)
 
             with zipfile.ZipFile(zip_out, "r") as zf:
                 names = set(zf.namelist())
                 self.assertIn("gemini-sync/SYNC_MANIFEST.md", names)
                 self.assertIn("gemini-sync/sync_manifest.json", names)
                 self.assertIn("gemini-sync/00_TRIP_SITTER_GEM_INSTRUCTIONS.md", names)
+                self.assertIn("sync_gemini_bundle.py", names)
 
             # Identical manifests -> IN_SYNC
             same = sgb.compare_manifests(manifest, manifest)

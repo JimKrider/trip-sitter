@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Trip Sitter Key 1 Deterministic Grounding Gate & SHA-256 Decision Ledger.
 
-Zero-dependency Python 3 CLI (stdlib only) supporting:
+Zero-dependency Python 3.9+ CLI (stdlib only) supporting:
   --strict         Validate plugin.json, .agents manifests, skill byte budgets,
                    agent frontmatter, relative Markdown links, and repo hygiene.
   --audit-doc PATH Run deterministic Key 1 document & financial-model pre-checks.
@@ -55,8 +55,12 @@ DUAL_PACKED_NUM_RE = re.compile(
     r"(?:[$€£]?\d[\d,]*(?:\.\d+)?(?:ms|us|ns|bps|kb|mb|gb|tb|kib|mib|gib|[%xXkKmMbBsS])?)"
 )
 MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+INLINE_BACKTICK_RE = re.compile(r"`([^`]+)`")
+EMBEDDED_PATH_RE = re.compile(
+    r"(?<![A-Za-z0-9_./:-])([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+\.(?:py|md|json|yml|yaml|svg|sh|sql|csv|toml|gs))(?![A-Za-z0-9_.-])"
+)
 BACKTICK_PATH_RE = re.compile(
-    r"`([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+\.(?:py|md|json|yml|yaml|svg|sh|sql|csv|toml))`"
+    r"`([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+\.(?:py|md|json|yml|yaml|svg|sh|sql|csv|toml|gs))`"
 )
 
 LEDGER_BLOCK_HEADER_RE = re.compile(r"^## Block #(\d{3,})\s*$")
@@ -140,6 +144,7 @@ def validate_strict(repo_root: Path) -> dict[str, Any]:
     }
 
     # 1. Validate plugin.json
+    plugin: Any = {}
     plugin_path = repo_root / "plugin.json"
     if not plugin_path.is_file():
         errors.append("Missing required manifest: plugin.json")
@@ -269,6 +274,11 @@ def validate_strict(repo_root: Path) -> dict[str, Any]:
                 )
             if not gext.get("version"):
                 errors.append("gemini-extension.json missing required field: 'version'")
+            elif isinstance(plugin, dict) and plugin.get("version") and gext.get("version") != plugin.get("version"):
+                errors.append(
+                    f"gemini-extension.json version ({gext.get('version')!r}) does not match "
+                    f"plugin.json version ({plugin.get('version')!r})"
+                )
             ctx_file = gext.get("contextFileName")
             if isinstance(ctx_file, str) and ctx_file:
                 if not (repo_root / ctx_file).is_file():
@@ -278,7 +288,9 @@ def validate_strict(repo_root: Path) -> dict[str, Any]:
 
     commands_dir = repo_root / "commands"
     if commands_dir.is_dir():
+        command_stems: set[str] = set()
         for cfile in sorted(commands_dir.glob("*.toml")):
+            command_stems.add(cfile.stem)
             ctext = cfile.read_text(encoding="utf-8")
             if not re.search(r'(?m)^\s*description\s*=\s*"[^"]+"', ctext):
                 errors.append(f"commands/{cfile.name} missing non-empty description string")
@@ -286,6 +298,14 @@ def validate_strict(repo_root: Path) -> dict[str, Any]:
                 r'(?m)^\s*prompt\s*=\s*"[^"]+"', ctext
             ):
                 errors.append(f"commands/{cfile.name} missing prompt string")
+        skill_stems = set(stats["skills"].keys())
+        if skill_stems and command_stems != skill_stems:
+            missing_cmds = sorted(skill_stems - command_stems)
+            extra_cmds = sorted(command_stems - skill_stems)
+            if missing_cmds:
+                errors.append(f"commands/*.toml missing Gemini CLI commands for skills: {missing_cmds}")
+            if extra_cmds:
+                errors.append(f"commands/*.toml has commands without matching skills: {extra_cmds}")
 
     # 5. Relative Markdown links & repo hygiene
     md_files: list[Path] = []
@@ -293,7 +313,10 @@ def validate_strict(repo_root: Path) -> dict[str, Any]:
         if not candidate.is_file():
             continue
         rel_parts = candidate.relative_to(repo_root).parts
-        if any(p.startswith(".git") or p in ("__pycache__", ".worktrees", ".venv", "dist") for p in rel_parts):
+        if any(
+            p.startswith(".git") or p in ("__pycache__", ".worktrees", ".venv", "dist", ".tripsitter")
+            for p in rel_parts
+        ):
             continue
         if candidate.suffix == ".md":
             md_files.append(candidate)
@@ -438,19 +461,30 @@ def audit_document(
                     f"BROKEN_LINK (line {lineno}): Relative link target not found: {target}"
                 )
 
-        # Backticked repo-relative file paths
-        for match in BACKTICK_PATH_RE.finditer(line):
-            rel_candidate = match.group(1)
-            if rel_candidate.startswith(("http", "/")) or "*" in rel_candidate:
-                continue
-            if is_ignored_path(rel_candidate, active_ignores):
-                continue
-            candidate_repo = repo_root / rel_candidate
-            candidate_local = doc_path.parent / rel_candidate
-            if not candidate_repo.exists() and not candidate_local.exists():
-                findings.append(
-                    f"MISSING_PATH (line {lineno}): Cited file path `{rel_candidate}` does not exist on disk."
-                )
+        # Backticked repo-relative file paths (including script paths inside inline commands)
+        seen_line_paths: set[str] = set()
+        for span_match in INLINE_BACKTICK_RE.finditer(line):
+            span = span_match.group(1)
+            for match in EMBEDDED_PATH_RE.finditer(span):
+                rel_candidate = match.group(1)
+                if rel_candidate in seen_line_paths:
+                    continue
+                seen_line_paths.add(rel_candidate)
+                if (
+                    rel_candidate.startswith(("http", "/", "..", "~", ".tripsitter/", "dist/"))
+                    or "*" in rel_candidate
+                    or "<" in rel_candidate
+                    or ">" in rel_candidate
+                ):
+                    continue
+                if is_ignored_path(rel_candidate, active_ignores):
+                    continue
+                candidate_repo = repo_root / rel_candidate
+                candidate_local = doc_path.parent / rel_candidate
+                if not candidate_repo.exists() and not candidate_local.exists():
+                    findings.append(
+                        f"MISSING_PATH (line {lineno}): Cited file path `{rel_candidate}` does not exist on disk."
+                    )
 
         # Prose-wall accumulator
         is_non_prose = (
@@ -689,8 +723,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--repo-root",
         type=Path,
-        default=Path(__file__).resolve().parent.parent,
-        help="Repository root directory (defaults to parent of scripts/).",
+        default=None,
+        help="Repository root directory (defaults to plugin root for --strict, cwd for --audit-doc / --seal-block).",
     )
     parser.add_argument("--strict", action="store_true", help="Run strict plugin and repo checks.")
     parser.add_argument("--audit-doc", type=Path, help="Run Key 1 deterministic audit on a doc.")
@@ -714,7 +748,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="Emit JSON output.")
 
     args = parser.parse_args(argv)
-    repo_root = args.repo_root.resolve()
+    if args.repo_root is not None:
+        repo_root = args.repo_root.resolve()
+    elif args.strict:
+        repo_root = Path(__file__).resolve().parent.parent
+    else:
+        repo_root = Path.cwd().resolve()
 
     if args.strict:
         result = validate_strict(repo_root)

@@ -12,6 +12,7 @@ body:
         - "Key 1 Deterministic Gate (scripts/grounding_check.py)"
         - "Key 2 Blind Channels (QUANT / PROOF / DOCS / OPS / SYNC)"
         - "Optional Domain Pack (resources/standards/packs/)"
+        - "Gemini CLI Extension & Zero-MCP Sync (gemini-extension.json / gemini-sync/)"
         - "Telemetry & Spreadsheet Linking (scripts/telemetry_ledger.py)"
         - "Eval Suite & Calibration (evals/)"
     validations:
