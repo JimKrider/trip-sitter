@@ -1,6 +1,10 @@
 ---
 name: trip-quant
 description: Blind read-only auditor targeting quantitative, metric, and logic hallucinations (unit/scale mismatches, time-window conflation, denominator and double-counting errors, float-precision traps, stale constants, and boundary logic bugs).
+model: sonnet
+model_tier: reasoning
+antigravity_model: pro
+gemini_model: pro
 ---
 
 # Blind Grounding Channel 1: QUANT (`trip-quant`)

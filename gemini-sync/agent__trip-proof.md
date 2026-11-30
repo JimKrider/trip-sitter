@@ -1,15 +1,19 @@
 <!-- TRIP-SITTER-SYNC
 source_path: agents/trip-proof.md
-source_sha256: 009a9f1730618e54a5c6a721341730b84f024fcbdd347cfe61ec68bd323235be
+source_sha256: 693560b6ad8b5ec8ee03a49de58e2f10d7e74e106c61b9978b7a4f1c2ffcfe8c
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-proof.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-proof.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [agents/trip-proof.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-proof.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-proof.md) | **Source SHA-256**: `009a9f1730618e54` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [agents/trip-proof.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-proof.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-proof.md) | **Source SHA-256**: `693560b6ad8b5ec8` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-proof
 description: Blind read-only auditor targeting citation, determinism, and codebase ground-truth hallucinations (unbacked LLM mental math, invented file paths, dead symbols or CLI flags, schema/type drift, missing sources, and idempotency/concurrency gaps).
+model: sonnet
+model_tier: reasoning
+antigravity_model: pro
+gemini_model: pro
 ---
 
 # Blind Grounding Channel 2: PROOF (`trip-proof`)

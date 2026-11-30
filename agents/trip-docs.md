@@ -1,6 +1,10 @@
 ---
 name: trip-docs
 description: Blind read-only auditor targeting clarity, internal contradictions, and spec integrity mirages (contradictory requirements across sections, corrupted edits, undefined jargon/acronyms, ambiguous specs, prose walls, and promotional fluff).
+model: haiku
+model_tier: fast
+antigravity_model: flash
+gemini_model: flash
 ---
 
 # Blind Grounding Channel 3: DOCS (`trip-docs`)

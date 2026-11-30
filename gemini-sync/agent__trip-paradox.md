@@ -1,15 +1,19 @@
 <!-- TRIP-SITTER-SYNC
 source_path: agents/trip-paradox.md
-source_sha256: e73a90ae8d9cc81cb44c68be006147128ce8022ec26c9c78b2ee32c69d127240
+source_sha256: 2921810348ac0ee7a4fe433c24594b2b79856a8a8750ee1892fdb88b2507b057
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-paradox.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-paradox.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [agents/trip-paradox.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-paradox.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-paradox.md) | **Source SHA-256**: `e73a90ae8d9cc81c` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [agents/trip-paradox.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-paradox.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-paradox.md) | **Source SHA-256**: `2921810348ac0ee7` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-paradox
 description: Blind read-only TRIZ contradiction solver invoked during concept brainstorming to eliminate root engineering and financial-modeling trade-offs instead of accepting weak compromises.
+model: sonnet
+model_tier: reasoning
+antigravity_model: pro
+gemini_model: pro
 ---
 
 # TRIZ Contradiction Solver (`trip-paradox`)

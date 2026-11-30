@@ -1,15 +1,19 @@
 <!-- TRIP-SITTER-SYNC
 source_path: agents/trip-sync.md
-source_sha256: 3d59541b1bd93c34c2a287b01a0b6bbc907b6d5def816cee4ab0ce00668a3771
+source_sha256: 5868cc40bf8a08bdb368e8fc9c119a77e40ce4788b8d154984aa7784bd95943d
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sync.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sync.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [agents/trip-sync.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sync.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sync.md) | **Source SHA-256**: `3d59541b1bd93c34` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [agents/trip-sync.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sync.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sync.md) | **Source SHA-256**: `5868cc40bf8a08bd` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-sync
 description: Blind read-only auditor targeting cross-surface reality drift (ripple effects across docs, manifests, registries, CI workflows, skills, and downstream consumers updated in one place and forgotten elsewhere).
+model: haiku
+model_tier: fast
+antigravity_model: flash
+gemini_model: flash
 ---
 
 # Blind Grounding Channel 5: SYNC (`trip-sync`)

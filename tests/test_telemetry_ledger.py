@@ -406,6 +406,58 @@ class TestTelemetryLedger(unittest.TestCase):
         )
         self.assertEqual([c["channel"] for c in parsed_ch], list(ledger.CANONICAL_CHANNELS))
 
+    def test_skipped_channel_statuses_and_section_hashes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_path = Path(tmpdir)
+            doc = tmp_path / "doc.md"
+            doc.write_text("# Title\n\n## Section A\n\nClean text.\n", encoding="utf-8")
+            runs_path = tmp_path / ".tripsitter" / "runs.jsonl"
+
+            report_go = (
+                "# Report\n\n## Channel Coverage\n\n"
+                "| Channel | Status | Blockers | Major | Nits |\n"
+                "| :--- | :---: | :---: | :---: | :---: |\n"
+                "| KEY 1 | GO | 0 | 0 | 0 |\n"
+                "| QUANT | SKIPPED_ROUTER | 0 | 0 | 0 |\n"
+                "| PROOF | SKIPPED_CLEAN_CACHE | 0 | 0 | 0 |\n"
+                "| DOCS | GO | 0 | 0 | 0 |\n"
+                "| OPS | SKIPPED_ROUTER | 0 | 0 | 0 |\n"
+                "| SYNC | SKIPPED_ROUTER | 0 | 0 | 0 |\n"
+            )
+            rec = ledger.append_run(
+                repo_root=tmp_path,
+                ledger_path=runs_path,
+                target_doc="doc.md",
+                final_verdict="GROUNDED -- TWO-KEY GO",
+                key1_status="GO",
+                blockers=0,
+                majors=0,
+                nits=0,
+                channels_reported="1/5 Required (0 NOT_RUN, 3 SKIPPED_ROUTER, 1 SKIPPED_CLEAN_CACHE)",
+                report_markdown=report_go,
+                sync_sheet=False,
+            )
+            self.assertIn("Section A", rec["section_hashes"])
+            statuses = {c["channel"]: c["status"] for c in rec["channels"]}
+            self.assertEqual(statuses["QUANT"], "SKIPPED_ROUTER")
+            self.assertEqual(statuses["PROOF"], "SKIPPED_CLEAN_CACHE")
+
+            # SKIPPED_KEY1_FAIL cannot claim GROUNDED -- TWO-KEY GO
+            with self.assertRaises(ValueError):
+                ledger.append_run(
+                    repo_root=tmp_path,
+                    ledger_path=runs_path,
+                    target_doc="doc.md",
+                    final_verdict="GROUNDED -- TWO-KEY GO",
+                    key1_status="GO",
+                    blockers=0,
+                    majors=0,
+                    nits=0,
+                    channels=[{"channel": "DOCS", "status": "SKIPPED_KEY1_FAIL", "blockers": 0, "majors": 0, "nits": 0}],
+                    sync_sheet=False,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
+

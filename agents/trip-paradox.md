@@ -1,6 +1,10 @@
 ---
 name: trip-paradox
 description: Blind read-only TRIZ contradiction solver invoked during concept brainstorming to eliminate root engineering and financial-modeling trade-offs instead of accepting weak compromises.
+model: sonnet
+model_tier: reasoning
+antigravity_model: pro
+gemini_model: pro
 ---
 
 # TRIZ Contradiction Solver (`trip-paradox`)

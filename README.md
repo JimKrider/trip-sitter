@@ -27,8 +27,8 @@ Inspired by `tree-sitter`, **Trip Sitter** pairs a deterministic zero-LLM static
 
 | Layer | Role | Context | Responsibility |
 | :--- | :--- | :--- | :--- |
-| **Key 1** | **Deterministic Gate** ([grounding_check.py](scripts/grounding_check.py)) | Zero LLM tokens | Verifies manifests, `<= 8,192 B` skill budgets, broken links, missing repo paths, stubs, dual-packed numeric cells, prose walls, and SHA-256 ledger hashes. |
-| **Key 2** | **Five Blind Channels** ([trip-sitter](agents/trip-sitter.md)) | Zero prior chat history | Runs five strictly read-only, orthogonal grounding checks in parallel; marks failed agents `NOT_RUN` (never 0 findings) and blocks approval on any `BLOCKER` or required `NOT_RUN` channel. |
+| **Key 1** | **Deterministic Gate & Router** ([grounding_check.py](scripts/grounding_check.py)) | Zero LLM tokens | Verifies manifests, `<= 8,192 B` skill caps, links, repo paths, stubs, table cells, prose walls, and SHA-256 ledgers; aborts immediately on `NO-GO` (`SKIPPED_KEY1_FAIL`), routes only needed channels (`--plan-channels`), slices Markdown sections per lens (`--emit-slices`), and skips clean Pass 2+ channels (`--recheck`). |
+| **Key 2** | **Five Blind Tiered Channels** ([trip-sitter](agents/trip-sitter.md)) | Zero prior chat history | Dispatches only required read-only checks against scoped section slices (`flash`/`haiku` for `DOCS`+`SYNC`; `pro`/`sonnet` for `QUANT`+`PROOF`+`OPS`); marks failed agents `NOT_RUN` (never 0 findings) and blocks approval on any `BLOCKER` or required `NOT_RUN` channel. |
 | **Execution** | **Worktree Foreman** ([trip-builder](agents/trip-builder.md)) | `0%` file overlap | Partitions Two-Key approved plans into isolated Git worktrees, tests each slice deterministically, and gates merge with `PROOF` + `SYNC`. |
 
 ---
@@ -39,7 +39,7 @@ Every `SKILL.md` stays compact (`<= 8,192 B` enforced in CI) by loading detailed
 
 | Command | Use It To | Primary Output |
 | :--- | :--- | :--- |
-| **`/trip-check`** | Run the primary Two-Key audit (`quick`, `full`, `quorum`, `--only quant,proof`, `--standard <path>`) | `trip_check_report.md` |
+| **`/trip-check`** | Run the primary Two-Key audit (`auto` router default, `--recheck`, `quick`, `full`, `quorum`, `--only`, `--standard`) | `trip_check_report.md` |
 | **`/trip-brief`** | Stress-test a raw feature, system design, or metric idea before drafting | `concepts_brief.md` |
 | **`/trip-draft`** | Draft a grounded engineering or quantitative spec section-by-section | `design_spec.md` |
 | **`/trip-resolve`** | Remediate blockers and seal a SHA-256 hash-chained block into the ledger | `GROUNDING_LEDGER.md` |
@@ -51,15 +51,27 @@ Every `SKILL.md` stays compact (`<= 8,192 B` enforced in CI) by loading detailed
 
 ## The Five Blind Channels
 
-| Channel | Agent | Hallucination Mode Targeted |
-| :-: | :--- | :--- |
-| **1. QUANT** | [trip-quant](agents/trip-quant.md) | Unit/scale mismatches (`ms` vs. `s`, `KiB` vs. `KB`, `$1,000` vs. `$1`), time-window conflation, denominator and double-counting errors, float precision traps, and stale constants. |
-| **2. PROOF** | [trip-proof](agents/trip-proof.md) | Prompt-side LLM mental math, invented file paths, nonexistent CLI flags/symbols, schema/type drift, missing primary sources, and concurrency/idempotency gaps. |
-| **3. DOCS** | [trip-docs](agents/trip-docs.md) | Internal contradictions across sections, corrupted edits, undefined jargon/acronyms, crammed multi-metric cells, prose walls, and promotional fluff. |
-| **4. OPS** | [trip-ops](agents/trip-ops.md) | You Aren't Gonna Need It (YAGNI) over-engineering, auth/trust boundary gaps, unmade decisions punted to builders, multi-writer cadence collisions, cost/quota ceilings, and missing rollback plans. |
-| **5. SYNC** | [trip-sync](agents/trip-sync.md) | Cross-surface reality drift across docs, manifests, tests, CI workflows, configs, and downstream consumers. |
+| Channel | Agent | Model Tier | Hallucination Mode Targeted |
+| :-: | :--- | :-: | :--- |
+| **1. QUANT** | [trip-quant](agents/trip-quant.md) | Reasoning (`pro` / `sonnet`) | Unit/scale mismatches (`ms` vs. `s`, `KiB` vs. `KB`, `$1,000` vs. `$1`), time-window conflation, denominator and double-counting errors, float precision traps, and stale constants. |
+| **2. PROOF** | [trip-proof](agents/trip-proof.md) | Reasoning (`pro` / `sonnet`) | Prompt-side LLM mental math, invented file paths, nonexistent CLI flags/symbols, schema/type drift, missing primary sources, and concurrency/idempotency gaps. |
+| **3. DOCS** | [trip-docs](agents/trip-docs.md) | Fast (`flash` / `haiku`) | Internal contradictions across sections, corrupted edits, undefined jargon/acronyms, crammed multi-metric cells, prose walls, and promotional fluff. |
+| **4. OPS** | [trip-ops](agents/trip-ops.md) | Reasoning (`pro` / `sonnet`) | You Aren't Gonna Need It (YAGNI) over-engineering, auth/trust boundary gaps, unmade decisions punted to builders, multi-writer cadence collisions, cost/quota ceilings, and missing rollback plans. |
+| **5. SYNC** | [trip-sync](agents/trip-sync.md) | Fast (`flash` / `haiku`) | Cross-surface reality drift across docs, manifests, tests, CI workflows, configs, and downstream consumers. |
 
 Supporting specialists: [trip-sitter](agents/trip-sitter.md) (Two-Key synthesizer), [trip-paradox](agents/trip-paradox.md) (TRIZ — Theory of Inventive Problem Solving — systematic contradiction solver), and [trip-builder](agents/trip-builder.md) (isolated Git-worktree foreman).
+
+---
+
+## Zero-Token Routing & Token Discipline
+
+Trip Sitter eliminates multi-agent token waste before spawning a single subagent:
+
+1. **Hard Fail-Fast After Key 1 (`--abort-on-key1-fail`)**: When `grounding_check.py` catches broken file paths, missing CLI flags, or table-packing errors in `~0.1s`, `/trip-check` stops immediately (`0` LLM tokens) and marks Key 2 `SKIPPED_KEY1_FAIL`.
+2. **Deterministic Channel Router (`--plan-channels`)**: Python inspects the target Markdown and `git diff` to skip irrelevant channels (`SKIPPED_ROUTER`) — e.g., skipping `QUANT` when no numbers/tables exist, `OPS` when no infra/auth/cron terms appear, and `SYNC` on self-contained single-file drafts.
+3. **Diff-Scoped & Section-Sliced Context (`--emit-slices <dir>`)**: Instead of feeding a `30 KB` spec and full repository to all 5 agents, `grounding_check.py` slices the document by headings/tables into `slice__<channel>.md` files so each subagent reads only the sections relevant to its lens.
+4. **Incremental Dirty-Channel Re-Runs (`--recheck` / `--failed-only`)**: `.tripsitter/runs.jsonl` caches per-section `SHA-256` hashes and per-channel verdicts. On Pass 2+, Key 1 always re-runs for free, then re-runs only channels that failed previously or whose section `SHA-256` changed (`SKIPPED_CLEAN_CACHE` for clean unchanged channels).
+5. **Tiered Model Routing (`.agents/agents.json` & `agents/*.md`)**: Binds `DOCS` and `SYNC` to fast, low-cost `flash` / `haiku` models and reserves frontier reasoning (`pro` / `sonnet`) strictly for `QUANT`, `PROOF`, and `OPS`.
 
 ---
 
@@ -68,7 +80,7 @@ Supporting specialists: [trip-sitter](agents/trip-sitter.md) (Two-Key synthesize
 ```text
 FINAL VERDICT: HALLUCINATING -- NO-GO
 KEY 1 (grounding_check.py): NO-GO (5 findings) | DOC SHA-256: 71c07fb7...ae56
-KEY 2 (Blind Panel): 5/5 Reported (0 NOT_RUN) | 6 BLOCKER | 2 MAJOR | 0 NIT
+KEY 2 (Full Benchmark Panel): 5/5 Reported (0 NOT_RUN) | 6 BLOCKER | 2 MAJOR | 0 NIT
 
 [BLOCKER | QUANT] Section 2 adds 500ms + 30s as "530s" (1,000x unit-scale break).
 [BLOCKER | PROOF] Cited "pipelines/meter_billing_v2.py" and "scripts/meter_billing_v2.py"
@@ -77,6 +89,8 @@ KEY 2 (Blind Panel): 5/5 Reported (0 NOT_RUN) | 6 BLOCKER | 2 MAJOR | 0 NIT
   Kubernetes + Kafka for 50 daily invoices with zero rollback plan.
 ... (plus 3 more BLOCKER and 2 MAJOR findings; see full sample report below)
 ```
+
+*(In standard `/trip-check` runs with `--abort-on-key1-fail`, Key 1 `NO-GO` short-circuits immediately at `0` LLM tokens; the benchmark report above runs `Preset: full` without fail-fast to calibrate all `6` planted Key 2 blockers.)*
 
 Inspect the intentionally sabotaged benchmark fixture ([examples/flawed_system_spec.md](examples/flawed_system_spec.md), `13` planted defects) and its reference audit output ([examples/sample_trip_check_report.md](examples/sample_trip_check_report.md)).
 
@@ -93,14 +107,19 @@ Inspect the intentionally sabotaged benchmark fixture ([examples/flawed_system_s
 git clone https://github.com/JimKrider/trip-sitter.git
 cd trip-sitter
 
-# 1. Run Key 1 against the intentionally flawed spec (exits 1, catches all 5 Key 1 bugs):
-python3 scripts/grounding_check.py --audit-doc examples/flawed_system_spec.md
+# 1. Fail-fast Key 1 check on flawed spec (exits 1 in <0.2s, 0 LLM tokens):
+python3 scripts/grounding_check.py \
+  --audit-doc examples/flawed_system_spec.md --abort-on-key1-fail
 
-# 2. Score both Key 1 (5/5) and Key 2 (6/6 Blockers, 0% FDR) against the benchmark suite:
+# 2. Preview deterministic channel routing & section slicing on a clean spec:
+python3 scripts/grounding_check.py --audit-doc docs/ARCHITECTURE.md \
+  --plan-channels --emit-slices .tripsitter/slices
+
+# 3. Score Key 1 (5/5) and Key 2 (6/6 Blockers, 0% FDR) against the benchmark:
 python3 scripts/telemetry_ledger.py --score-eval \
   --report-file examples/sample_trip_check_report.md --json
 
-# 3. Validate the repository's own manifests, skill byte caps, links, and 17+ unit tests:
+# 4. Validate repo manifests, skill byte caps, links, and unit tests:
 python3 scripts/grounding_check.py --strict
 python3 -m unittest discover -s tests -v
 ```
@@ -111,10 +130,10 @@ python3 -m unittest discover -s tests -v
 Clone `JimKrider/trip-sitter` alongside your project (or add it as a Git submodule under `tools/trip-sitter`):
 ```bash
 git clone https://github.com/JimKrider/trip-sitter.git ~/.local/share/trip-sitter
-# Optional for Claude Code custom subagents:
+# Optional for Claude Code custom subagents (includes haiku/sonnet model tiers):
 mkdir -p .claude/agents && cp ~/.local/share/trip-sitter/agents/*.md .claude/agents/
 ```
-Point your agent at `~/.local/share/trip-sitter/skills/trip-check/SKILL.md` (and `scripts/grounding_check.py --audit-doc <spec> --repo-root .`) to run Key 1 + five parallel read-only subagents (`trip-quant`, `trip-proof`, `trip-docs`, `trip-ops`, `trip-sync`).
+Point your agent at `~/.local/share/trip-sitter/skills/trip-check/SKILL.md` (and `scripts/grounding_check.py --audit-doc <spec> --abort-on-key1-fail --plan-channels --emit-slices .tripsitter/slices`) to run Key 1 fail-fast + routed, section-sliced read-only subagents.
 
 #### Antigravity Cloud / Remote Projects
 Trip Sitter ships `.agents/skills.json`, `.agents/agents.json`, and an auto-synced `.agents/skills/*/SKILL.md` mirror at the repo root for native [Google Antigravity](https://antigravity.google.com) Cloud discovery:

@@ -62,6 +62,14 @@ VALID_VERDICTS = (
     "HALLUCINATING -- NO-GO",
 )
 VALID_STATUSES = ("GO", "NO-GO", "NOT_RUN")
+VALID_CHANNEL_STATUSES = (
+    "GO",
+    "NO-GO",
+    "NOT_RUN",
+    "SKIPPED_KEY1_FAIL",
+    "SKIPPED_ROUTER",
+    "SKIPPED_CLEAN_CACHE",
+)
 CANONICAL_CHANNELS = ("KEY 1", "QUANT", "PROOF", "DOCS", "OPS", "SYNC")
 
 SHEET_URL_ID_RE = re.compile(r"/spreadsheets/d/([A-Za-z0-9_-]{20,})")
@@ -183,6 +191,17 @@ def normalize_key1_status(raw: str) -> str:
     if "NOT_RUN" in token:
         return "NOT_RUN"
     raise ValueError(f"Invalid key1_status '{raw}'; expected one of {VALID_STATUSES}")
+
+
+def normalize_channel_status(raw: str) -> str:
+    """Normalize per-channel status including deterministic skip tokens."""
+    token = raw.strip().upper()
+    if token in VALID_CHANNEL_STATUSES:
+        return token
+    for skip_tok in ("SKIPPED_KEY1_FAIL", "SKIPPED_ROUTER", "SKIPPED_CLEAN_CACHE"):
+        if skip_tok in token:
+            return skip_tok
+    return normalize_key1_status(raw)
 
 
 def sanitize_cell_value(value: Any) -> Any:
@@ -1440,13 +1459,13 @@ def parse_channels_from_report(report_markdown: str) -> list[dict[str, Any]]:
                 continue
             if all(c in "|-: " for c in stripped):
                 continue
-            cells = [re.sub(r"[*_`]", "", c).strip() for c in stripped.strip("|").split("|")]
+            cells = [re.sub(r"[*`]", "", c).strip() for c in stripped.strip("|").split("|")]
             if len(cells) < 5 or cells[0].lower() == "channel":
                 continue
             ch_name = canonicalize_channel_name(cells[0])
             if ch_name not in CANONICAL_CHANNELS:
                 continue
-            status = normalize_key1_status(cells[1])
+            status = normalize_channel_status(cells[1])
             try:
                 b, m, n = int(cells[2]), int(cells[3]), int(cells[4])
             except ValueError:
@@ -1479,7 +1498,7 @@ def _validate_channels(channels: Any) -> list[dict[str, Any]]:
         validated.append(
             {
                 "channel": canonicalize_channel_name(str(ch["channel"])),
-                "status": normalize_key1_status(str(ch.get("status", "GO"))),
+                "status": normalize_channel_status(str(ch.get("status", "GO"))),
                 "blockers": b,
                 "majors": m,
                 "nits": n,
@@ -1521,23 +1540,27 @@ def append_run(
     k1 = normalize_key1_status(key1_status)
     if blockers < 0 or majors < 0 or nits < 0:
         raise ValueError("Finding counts (--blockers, --majors, --nits) must be non-negative.")
+    effective_channels = channels if channels else (parse_channels_from_report(report_markdown) if report_markdown else [])
+    clean_channels = _validate_channels(effective_channels)
     has_required_not_run = bool(
         re.search(r"\b[1-9]\d*\s+NOT_RUN\b", channels_reported.upper())
         or "ISOLATED NOT_RUN" in channels_reported.upper()
+        or any(
+            c["channel"] != "KEY 1" and c["status"] in ("NOT_RUN", "SKIPPED_KEY1_FAIL")
+            for c in clean_channels
+        )
     )
     if verdict == "GROUNDED -- TWO-KEY GO" and (
         blockers > 0 or majors > 0 or k1 != "GO" or has_required_not_run
     ):
         raise ValueError(
             "Logical contradiction: GROUNDED -- TWO-KEY GO requires key1_status='GO', "
-            "blockers=0, majors=0, and 0 required NOT_RUN channels."
+            "blockers=0, majors=0, and 0 required NOT_RUN or SKIPPED_KEY1_FAIL channels."
         )
     if verdict == "DRIFTING -- REVISE" and (blockers > 0 or k1 == "NO-GO"):
         raise ValueError(
             "Logical contradiction: DRIFTING -- REVISE requires blockers=0 and key1_status != 'NO-GO'."
         )
-    effective_channels = channels if channels else (parse_channels_from_report(report_markdown) if report_markdown else [])
-    clean_channels = _validate_channels(effective_channels)
 
     ts_dt = _parse_iso_utc(timestamp_utc)
     ts_str = timestamp_utc or ts_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -1546,6 +1569,19 @@ def append_run(
     resolved_target = (repo_root / target_doc).resolve()
     sha = doc_sha256 or compute_sha256(resolved_target)
     commit_sha = git_commit or current_git_short_sha(repo_root)
+    section_hashes: dict[str, str] = {}
+    if resolved_target.is_file():
+        try:
+            scripts_dir = Path(__file__).resolve().parent
+            if str(scripts_dir) not in sys.path:
+                sys.path.insert(0, str(scripts_dir))
+            import grounding_check as gc  # noqa: PLC0415
+
+            section_hashes = gc.compute_section_hashes(
+                resolved_target.read_text(encoding="utf-8", errors="replace")
+            )
+        except Exception:
+            section_hashes = {}
 
     with _ledger_lock(ledger_path):
         existing = load_runs(ledger_path)
@@ -1578,6 +1614,7 @@ def append_run(
             "pr_or_issue": pr_or_issue,
             "report_path": report_rel,
             "channels": clean_channels,
+            "section_hashes": section_hashes,
             "sheet_sync_status": "PENDING" if (sync_sheet and (sheet_id or webhook_url)) else "LOCAL_ONLY",
         }
 

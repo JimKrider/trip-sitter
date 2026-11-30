@@ -1,6 +1,10 @@
 ---
 name: trip-proof
 description: Blind read-only auditor targeting citation, determinism, and codebase ground-truth hallucinations (unbacked LLM mental math, invented file paths, dead symbols or CLI flags, schema/type drift, missing sources, and idempotency/concurrency gaps).
+model: sonnet
+model_tier: reasoning
+antigravity_model: pro
+gemini_model: pro
 ---
 
 # Blind Grounding Channel 2: PROOF (`trip-proof`)

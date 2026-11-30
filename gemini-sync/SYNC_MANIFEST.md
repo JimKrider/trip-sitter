@@ -1,7 +1,7 @@
 # Trip Sitter Gemini Sync Manifest
 
 - **Repository**: [JimKrider/trip-sitter](https://github.com/JimKrider/trip-sitter) (branch `main`)
-- **Bundle Tree SHA-256**: `d2e8ef8542afd2d65ec0d2d3a5e8e03cd4e47817aba852d76f8af108d7fd9bca` (short: `d2e8ef8542afd2d6`)
+- **Bundle Tree SHA-256**: `a5aa8626606fcc4ac7ba3794e0f8856ca7bbd1b44b59bae3d6bbe43f447224f4` (short: `a5aa8626606fcc4a`)
 - **Synced Canonical Sources**: `22` (`25` total files in `gemini-sync/`)
 - **Live Remote Manifest (JSON)**: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/gemini-sync/sync_manifest.json
 
@@ -22,19 +22,19 @@ python3 scripts/sync_gemini_bundle.py --verify
 
 | Category | Bundle File | Canonical Source | Source SHA-256 | GitHub Links |
 | :--- | :--- | :--- | :--- | :--- |
-| `context` | `01_GEMINI_CLI_CONTEXT.md` | `GEMINI.md` | `02a0447aab12b9c8` | [source](https://github.com/JimKrider/trip-sitter/blob/main/GEMINI.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/GEMINI.md) |
-| `doc` | `doc__ARCHITECTURE.md` | `docs/ARCHITECTURE.md` | `3baa3390aa55f656` | [source](https://github.com/JimKrider/trip-sitter/blob/main/docs/ARCHITECTURE.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/docs/ARCHITECTURE.md) |
-| `agent` | `agent__trip-builder.md` | `agents/trip-builder.md` | `475ea57899a741cc` | [source](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-builder.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-builder.md) |
-| `agent` | `agent__trip-docs.md` | `agents/trip-docs.md` | `5ef9d8b4df477312` | [source](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-docs.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-docs.md) |
-| `agent` | `agent__trip-ops.md` | `agents/trip-ops.md` | `83938065573baf0f` | [source](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-ops.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-ops.md) |
-| `agent` | `agent__trip-paradox.md` | `agents/trip-paradox.md` | `e73a90ae8d9cc81c` | [source](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-paradox.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-paradox.md) |
-| `agent` | `agent__trip-proof.md` | `agents/trip-proof.md` | `009a9f1730618e54` | [source](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-proof.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-proof.md) |
-| `agent` | `agent__trip-quant.md` | `agents/trip-quant.md` | `80b6c2e813a87ee4` | [source](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-quant.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-quant.md) |
-| `agent` | `agent__trip-sitter.md` | `agents/trip-sitter.md` | `f8f4ea5248f8f2b8` | [source](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sitter.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sitter.md) |
-| `agent` | `agent__trip-sync.md` | `agents/trip-sync.md` | `3d59541b1bd93c34` | [source](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sync.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sync.md) |
+| `context` | `01_GEMINI_CLI_CONTEXT.md` | `GEMINI.md` | `f814f916de8c31d6` | [source](https://github.com/JimKrider/trip-sitter/blob/main/GEMINI.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/GEMINI.md) |
+| `doc` | `doc__ARCHITECTURE.md` | `docs/ARCHITECTURE.md` | `3f742f511fcb88d2` | [source](https://github.com/JimKrider/trip-sitter/blob/main/docs/ARCHITECTURE.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/docs/ARCHITECTURE.md) |
+| `agent` | `agent__trip-builder.md` | `agents/trip-builder.md` | `b65284d7f8f18e75` | [source](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-builder.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-builder.md) |
+| `agent` | `agent__trip-docs.md` | `agents/trip-docs.md` | `b2dfe9629313b49c` | [source](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-docs.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-docs.md) |
+| `agent` | `agent__trip-ops.md` | `agents/trip-ops.md` | `5c5f0dda5bd2fb9d` | [source](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-ops.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-ops.md) |
+| `agent` | `agent__trip-paradox.md` | `agents/trip-paradox.md` | `2921810348ac0ee7` | [source](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-paradox.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-paradox.md) |
+| `agent` | `agent__trip-proof.md` | `agents/trip-proof.md` | `693560b6ad8b5ec8` | [source](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-proof.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-proof.md) |
+| `agent` | `agent__trip-quant.md` | `agents/trip-quant.md` | `a6430905f8c90cce` | [source](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-quant.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-quant.md) |
+| `agent` | `agent__trip-sitter.md` | `agents/trip-sitter.md` | `bacc2fbf73508303` | [source](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sitter.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sitter.md) |
+| `agent` | `agent__trip-sync.md` | `agents/trip-sync.md` | `5868cc40bf8a08bd` | [source](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sync.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sync.md) |
 | `skill` | `skill__trip-brief.md` | `skills/trip-brief/SKILL.md` | `be8b0375cf8aa49e` | [source](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-brief/SKILL.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-brief/SKILL.md) |
 | `skill` | `skill__trip-build.md` | `skills/trip-build/SKILL.md` | `113d1e373a766cb1` | [source](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-build/SKILL.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-build/SKILL.md) |
-| `skill` | `skill__trip-check.md` | `skills/trip-check/SKILL.md` | `91f4b82e93066f67` | [source](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-check/SKILL.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-check/SKILL.md) |
+| `skill` | `skill__trip-check.md` | `skills/trip-check/SKILL.md` | `d904ec6af48ac59c` | [source](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-check/SKILL.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-check/SKILL.md) |
 | `skill` | `skill__trip-draft.md` | `skills/trip-draft/SKILL.md` | `162cb0e9fea8e439` | [source](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-draft/SKILL.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-draft/SKILL.md) |
 | `skill` | `skill__trip-drift.md` | `skills/trip-drift/SKILL.md` | `abf74a372872af70` | [source](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-drift/SKILL.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-drift/SKILL.md) |
 | `skill` | `skill__trip-map.md` | `skills/trip-map/SKILL.md` | `1e36a54f296bfa83` | [source](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-map/SKILL.md) / [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-map/SKILL.md) |

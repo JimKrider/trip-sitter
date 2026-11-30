@@ -1,6 +1,10 @@
 ---
 name: trip-ops
 description: Blind read-only auditor targeting YAGNI over-engineering, security/trust boundary gaps, and operational readiness failures (unmade decisions punted to builders, multi-writer collisions, cost/quota blindness, and missing rollback plans).
+model: sonnet
+model_tier: reasoning
+antigravity_model: pro
+gemini_model: pro
 ---
 
 # Blind Grounding Channel 4: OPS (`trip-ops`)

@@ -1,15 +1,19 @@
 <!-- TRIP-SITTER-SYNC
 source_path: agents/trip-docs.md
-source_sha256: 5ef9d8b4df4773120c591e9034e99291a8ec95182800420bde046de0523101ab
+source_sha256: b2dfe9629313b49ccf8b7ffc07c56d34b5648d838313b0bcaff617fbbc42e43a
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-docs.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-docs.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [agents/trip-docs.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-docs.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-docs.md) | **Source SHA-256**: `5ef9d8b4df477312` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [agents/trip-docs.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-docs.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-docs.md) | **Source SHA-256**: `b2dfe9629313b49c` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-docs
 description: Blind read-only auditor targeting clarity, internal contradictions, and spec integrity mirages (contradictory requirements across sections, corrupted edits, undefined jargon/acronyms, ambiguous specs, prose walls, and promotional fluff).
+model: haiku
+model_tier: fast
+antigravity_model: flash
+gemini_model: flash
 ---
 
 # Blind Grounding Channel 3: DOCS (`trip-docs`)

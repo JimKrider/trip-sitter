@@ -1,6 +1,10 @@
 ---
 name: trip-sync
 description: Blind read-only auditor targeting cross-surface reality drift (ripple effects across docs, manifests, registries, CI workflows, skills, and downstream consumers updated in one place and forgotten elsewhere).
+model: haiku
+model_tier: fast
+antigravity_model: flash
+gemini_model: flash
 ---
 
 # Blind Grounding Channel 5: SYNC (`trip-sync`)
