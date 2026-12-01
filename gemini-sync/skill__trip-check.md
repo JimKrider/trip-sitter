@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: skills/trip-check/SKILL.md
-source_sha256: 2aa1c2fc1f3e7b5f433d2b049b71c5ea1ed13c8cad5c9af6341f6fcdc0f71d4a
+source_sha256: 80a597e6570b730e6ae7210602436776ddf1a2317211961ae0cbc8f7dda525bf
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-check/SKILL.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-check/SKILL.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [skills/trip-check/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-check/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-check/SKILL.md) | **Source SHA-256**: `2aa1c2fc1f3e7b5f` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [skills/trip-check/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-check/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-check/SKILL.md) | **Source SHA-256**: `80a597e6570b730e` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-check
@@ -28,8 +28,8 @@ Run this skill whenever auditing a specification, codebase architecture, quantit
 
 ## Execution Protocol
 
-### Step 1: Key 1 — Fail-Fast Gate, Channel Router & Section Slicer (`0` LLM Tokens)
-Run the zero-LLM deterministic gate, router, and Markdown section slicer against `TargetFile` before spawning any blind agents (append `--recheck` on Pass 2+ or `--diff-base <ref>` for diff-scoped audits):
+### Step 1: Key 1 — Fail-Fast Gate, AST Categorizer & Section Slicer (`0` LLM Tokens)
+Run the zero-LLM deterministic gate, Python `ast` symbol/flag verifier, `tree-sitter`-style claim categorizer, and section slicer against `TargetFile` before spawning any blind agents (append `--recheck` on Pass 2+, `--diff-base <ref>` for diff-scoped audits, `--standard <path>` for domain packs, or `--extract-nodes` for full JSON node inventories):
 
 ```bash
 python3 <plugin-root>/scripts/grounding_check.py \
@@ -40,13 +40,13 @@ python3 <plugin-root>/scripts/grounding_check.py \
 
 *(Inside `trip-sitter` itself, `<plugin-root>` is `.` and `--repo-root` defaults to cwd. Pass repeatable `--ignore-glob "<pattern>"` flags or commit a repo-root `.tripsitterignore` file to exclude untracked runtime state files.)*
 
-1. **Hard Fail-Fast (`aborted_on_key1_fail: true`)**: If Key 1 exits non-zero (`KEY 1: HALLUCINATION RISK / NO-GO`), **stop immediately (`0` Key 2 subagents spawned, `0` LLM tokens)** unless `--no-abort-on-key1-fail` was explicitly requested. Write `trip_check_report.md` with Key 1 findings and mark all Key 2 channels `SKIPPED_KEY1_FAIL` (`HALLUCINATING -- NO-GO`).
-2. **Routing & Slices**: Otherwise capture `doc_sha256`, `routing_plan.required_channels`, `routing_plan.decisions`, and the scoped `.tripsitter/slices/slice__<channel>.md` files.
+1. **Hard Fail-Fast (`aborted_on_key1_fail: true`)**: If Key 1 exits non-zero (`KEY 1: HALLUCINATION RISK / NO-GO` — including missing paths, broken links, stubs, YAML 1.2 colon hazards, dual-packed cells, or Python `ast` `UNKNOWN_CLI_FLAG` / `MISSING_SYMBOL` errors), **stop immediately (`0` Key 2 subagents spawned, `0` LLM tokens)** unless `--no-abort-on-key1-fail` was explicitly requested. Write `trip_check_report.md` with Key 1 findings and mark all Key 2 channels `SKIPPED_KEY1_FAIL` (`HALLUCINATING -- NO-GO`).
+2. **Pre-Categorized Queues & Slices**: Otherwise capture `doc_sha256`, `routing_plan.required_channels`, `routing_plan.node_counts`, and the scoped `.tripsitter/slices/slice__<channel>.md` files (each prepended with its `Key 1 Pre-Parsed <CHANNEL> Node Queue`).
 
-### Step 2: Key 2 — Tiered Blind Grounding Panel on Scoped Slices
+### Step 2: Key 2 — Tiered Blind Grounding Panel on Pre-Categorized Slices
 Delegate synthesis and parallel blind dispatch to [trip-sitter](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sitter.md) with `Mode: CHECK`, passing:
 1. `TargetFile`, any `Standard` / optional pack path, and the Step 1 JSON `routing_plan`.
-2. Each required channel's scoped slice file (`.tripsitter/slices/slice__<channel>.md`) instead of feeding the entire repository or unrelated sections to every agent.
+2. Each required channel's scoped slice file (`.tripsitter/slices/slice__<channel>.md`), instructing each channel to verify every pre-parsed node in its queue **plus** audit the scoped sections for negative-space omissions.
 3. **Tiered Model Routing** (per `.agents/agents.json` and `agents/*.md` frontmatter):
    - **Fast Tier (`flash` / `haiku`)**: `trip-docs` and `trip-sync`
    - **Reasoning Tier (`pro` / `sonnet`)**: `trip-quant`, `trip-proof`, and `trip-ops`

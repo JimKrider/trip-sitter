@@ -27,8 +27,8 @@ Inspired by `tree-sitter`, **Trip Sitter** pairs a deterministic zero-LLM static
 
 | Layer | Role | Context | Responsibility |
 | :--- | :--- | :--- | :--- |
-| **Key 1** | **Deterministic Gate & Router** ([grounding_check.py](scripts/grounding_check.py)) | Zero LLM tokens | Verifies manifests, `<= 8,192 B` skill caps, links, repo paths, stubs, table cells, prose walls, and SHA-256 ledgers; aborts immediately on `NO-GO` (`SKIPPED_KEY1_FAIL`), routes only needed channels (`--plan-channels`), slices Markdown sections per lens (`--emit-slices`), and skips clean Pass 2+ channels (`--recheck`). |
-| **Key 2** | **Five Blind Tiered Channels** ([trip-sitter](agents/trip-sitter.md)) | Zero prior chat history | Dispatches only required read-only checks against scoped section slices (`flash`/`haiku` for `DOCS`+`SYNC`; `pro`/`sonnet` for `QUANT`+`PROOF`+`OPS`); marks failed agents `NOT_RUN` (never 0 findings) and blocks approval on any `BLOCKER` or required `NOT_RUN` channel. |
+| **Key 1** | **Deterministic Gate & AST Categorizer** ([grounding_check.py](scripts/grounding_check.py)) | Zero LLM tokens | Verifies manifests, `<= 8,192 B` skill caps, links, repo paths, Python `ast` CLI flags & `file.py::Symbol` refs, YAML 1.2 colons, stubs, table cells, prose walls, and SHA-256 ledgers; aborts immediately on `NO-GO` (`SKIPPED_KEY1_FAIL`), parses `tree-sitter`-style typed claim queues (`--extract-nodes`), routes only needed channels (`--plan-channels`), slices Markdown with pre-parsed category queues (`--emit-slices`), and skips clean Pass 2+ channels (`--recheck`). |
+| **Key 2** | **Five Blind Tiered Channels** ([trip-sitter](agents/trip-sitter.md)) | Zero prior chat history | Dispatches only required read-only checks against pre-categorized section slices (`flash`/`haiku` for `DOCS`+`SYNC`; `pro`/`sonnet` for `QUANT`+`PROOF`+`OPS`) to verify Key 1's node queues plus negative-space omissions; marks failed agents `NOT_RUN` (never 0 findings) and blocks approval on any `BLOCKER` or required `NOT_RUN` channel. |
 | **Execution** | **Worktree Foreman** ([trip-builder](agents/trip-builder.md)) | `0%` file overlap | Partitions Two-Key approved plans into isolated Git worktrees, tests each slice deterministically, and gates merge with `PROOF` + `SYNC`. |
 
 ---
@@ -63,15 +63,15 @@ Supporting specialists: [trip-sitter](agents/trip-sitter.md) (Two-Key synthesize
 
 ---
 
-## Zero-Token Routing & Token Discipline
+## Zero-Token AST Categorization, Routing & Token Discipline
 
-Trip Sitter eliminates multi-agent token waste before spawning a single subagent:
+Trip Sitter parses claims into typed categories and eliminates multi-agent token waste before spawning a single subagent:
 
-1. **Hard Fail-Fast After Key 1 (`--abort-on-key1-fail`)**: When `grounding_check.py` catches broken file paths, missing CLI flags, or table-packing errors in `~0.1s`, `/trip-check` stops immediately (`0` LLM tokens) and marks Key 2 `SKIPPED_KEY1_FAIL`.
-2. **Deterministic Channel Router (`--plan-channels`)**: Python inspects the target Markdown and `git diff` to skip irrelevant channels (`SKIPPED_ROUTER`) — e.g., skipping `QUANT` when no numbers/tables exist, `OPS` when no infra/auth/cron terms appear, and `SYNC` on self-contained single-file drafts.
-3. **Diff-Scoped & Section-Sliced Context (`--emit-slices <dir>`)**: Instead of feeding a `30 KB` spec and full repository to all 5 agents, `grounding_check.py` slices the document by headings/tables into `slice__<channel>.md` files so each subagent reads only the sections relevant to its lens.
-4. **Incremental Dirty-Channel Re-Runs (`--recheck` / `--failed-only`)**: `.tripsitter/runs.jsonl` caches per-section `SHA-256` hashes and per-channel verdicts. On Pass 2+, Key 1 always re-runs for free, then re-runs only channels that failed previously or whose section `SHA-256` changed (`SKIPPED_CLEAN_CACHE` for clean unchanged channels).
-5. **Tiered Model Routing (`.agents/agents.json` & `agents/*.md`)**: Binds `DOCS` and `SYNC` to fast, low-cost `flash` / `haiku` models and reserves frontier reasoning (`pro` / `sonnet`) strictly for `QUANT`, `PROOF`, and `OPS`.
+1. **Hard Fail-Fast & Python `ast` Gate (`--abort-on-key1-fail`)**: When `grounding_check.py` catches broken file paths, nonexistent `argparse` CLI flags (`UNKNOWN_CLI_FLAG`), missing `file.py::Symbol` definitions (`MISSING_SYMBOL`), YAML 1.2 colon hazards, or table-packing errors in `~0.1s`, `/trip-check` stops immediately (`0` LLM tokens) and marks Key 2 `SKIPPED_KEY1_FAIL`.
+2. **`tree-sitter`-Style Typed Claim Categorizer (`--extract-nodes`)**: Key 1 deterministically parses every number/unit/equation (`QUANT`), AST-resolved code ref & CLI flag (`PROOF`), unexpanded acronym & normative rule (`DOCS`), infra/auth/negative-space lock & rollback signal (`OPS`), and live repo manifest surface (`SYNC`) into line-anchored node queues prepended onto each slice — so Key 2 agents verify concrete node checklists plus negative-space omissions instead of hunting raw prose.
+3. **Deterministic Channel Router (`--plan-channels`)**: Python inspects parsed category nodes and `git diff` to skip irrelevant channels (`SKIPPED_ROUTER`) — e.g., skipping `QUANT` when zero numeric/table nodes exist, `OPS` when no infra/auth/cron nodes appear, and `SYNC` on self-contained single-file drafts.
+4. **Diff-Scoped & Section-Sliced Context (`--emit-slices <dir>`)**: Instead of feeding a `30 KB` spec and full repository to all 5 agents, `grounding_check.py` slices the document by headings/tables into `slice__<channel>.md` files while preserving a global equation/constant index in `slice__quant.md` so cross-section constants never hide between headings.
+5. **Incremental Dirty-Channel Re-Runs (`--recheck` / `--failed-only`) & Tiered Models**: `.tripsitter/runs.jsonl` caches per-section `SHA-256` hashes and per-channel verdicts (`SKIPPED_CLEAN_CACHE` on Pass 2+), while binding `DOCS` + `SYNC` to fast `flash` / `haiku` models and reserving `pro` / `sonnet` strictly for `QUANT`, `PROOF`, and `OPS`.
 
 ---
 
@@ -111,9 +111,9 @@ cd trip-sitter
 python3 scripts/grounding_check.py \
   --audit-doc examples/flawed_system_spec.md --abort-on-key1-fail
 
-# 2. Preview deterministic channel routing & section slicing on a clean spec:
+# 2. Parse typed claim categories & emit pre-categorized slices on a clean spec:
 python3 scripts/grounding_check.py --audit-doc docs/ARCHITECTURE.md \
-  --plan-channels --emit-slices .tripsitter/slices
+  --extract-nodes --plan-channels --emit-slices .tripsitter/slices
 
 # 3. Score Key 1 (5/5) and Key 2 (6/6 Blockers, 0% FDR) against the benchmark:
 python3 scripts/telemetry_ledger.py --score-eval \

@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: agents/trip-ops.md
-source_sha256: 5c5f0dda5bd2fb9d5f24395a2aa30947a7ef546df8d73c6cd85abfce3dcc592d
+source_sha256: 1882588795cae8fe2288fee748a0a6905b02d0f212bc84b4d30dcc844b66108d
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-ops.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-ops.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [agents/trip-ops.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-ops.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-ops.md) | **Source SHA-256**: `5c5f0dda5bd2fb9d` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [agents/trip-ops.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-ops.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-ops.md) | **Source SHA-256**: `1882588795cae8fe` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-ops
@@ -25,6 +25,7 @@ You are a strictly read-only, zero-history skeptical architect and operations le
 1. **Strictly Read-Only**: Never modify repository files.
 2. **Zero Hand-Waving**: Reject every vague operational requirement (`handle retries gracefully`, `scale as needed`, `secure appropriately`) that shifts critical design decisions onto an implementer.
 3. **Clinical Tone**: Direct, pragmatic third-person engineering critique.
+4. **Consume Key 1 Pre-Parsed `OPS` Node Queue + Negative Space**: When auditing a `slice__ops.md` file, evaluate every extracted infra surface, auth/trust token, and `Negative-Space Signal` (`explicit_lock_primitive`, `actionable_rollback_signal`) in `Key 1 Pre-Parsed OPS Node Queue` first, then audit the scoped sections for unstated failure modes, missing auth/lock guards, and YAGNI over-engineering.
 
 ## Hallucination & Delusion Classes to Hunt
 

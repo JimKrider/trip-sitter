@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: agents/trip-sitter.md
-source_sha256: e2c433d5017a6e66572f5c6dfcc0c3a876b031d0b9d0d49442db040be8aa9834
+source_sha256: d8bd7d62b3c84065b8c33fdca56870cbca57f5d5332f4a363b7dcd9b3c9a9cd4
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sitter.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sitter.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [agents/trip-sitter.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sitter.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sitter.md) | **Source SHA-256**: `e2c433d5017a6e66` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [agents/trip-sitter.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sitter.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sitter.md) | **Source SHA-256**: `d8bd7d62b3c84065` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-sitter
@@ -45,8 +45,8 @@ Inspect the `Mode` parameter passed by the caller:
    - `auto` / `--plan-channels` (default): dispatch only channels marked `required` by the deterministic router (skipping untouched lenses as `SKIPPED_ROUTER`).
    - `--recheck` / `--failed-only` (Pass 2+): re-run only channels that failed on the prior pass OR whose per-section `SHA-256` digest changed since `.tripsitter/runs.jsonl` (marking unchanged passing channels `SKIPPED_CLEAN_CACHE`).
    - Explicit overrides: `full` (all 5), `quick` (`QUANT`, `PROOF`, `DOCS`), `quorum` (`full` with 2 blind passes on `QUANT` + `PROOF`), or `--only <csv>`.
-3. **Dispatch Tiered Blind Panel on Scoped Slices**:
-   - Spawn each required channel in parallel with **zero prior conversation history**, passing **only its channel-specific slice file** (`<slice-dir>/slice__<channel>.md`) and relevant standard rather than the entire document or full repository:
+3. **Dispatch Tiered Blind Panel on Pre-Categorized Slices**:
+   - Spawn each required channel in parallel with **zero prior conversation history**, passing **only its pre-categorized slice file** (`<slice-dir>/slice__<channel>.md`, containing Key 1's `Pre-Parsed <CHANNEL> Node Queue` plus scoped sections) and relevant standard rather than the entire document or full repository. Instruct each channel to verify every pre-parsed node in its queue **and** audit the scoped sections for negative-space omissions (missing locks, unstated auth checks, or absent rollbacks):
      - **Fast / Low-Cost Tier (`flash` / `haiku` — `model_tier: fast`)**: `trip-docs` and `trip-sync` (when `Model` override is allowed by the user/harness; otherwise `inherit`).
      - **Reasoning Tier (`pro` / `sonnet` — `model_tier: reasoning`)**: `trip-quant`, `trip-proof`, and `trip-ops`.
 4. **Deduplicate & Rank Findings**:

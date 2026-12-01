@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: docs/ARCHITECTURE.md
-source_sha256: 3f742f511fcb88d212d07e941d338812fd4b36300b8a73ee6c9d055b93c01241
+source_sha256: 4f508597615f83cc7d4dca6f37c4291bd62edec43a1fd87ca12733e389887b61
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/docs/ARCHITECTURE.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/docs/ARCHITECTURE.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [docs/ARCHITECTURE.md](https://github.com/JimKrider/trip-sitter/blob/main/docs/ARCHITECTURE.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/docs/ARCHITECTURE.md) | **Source SHA-256**: `3f742f511fcb88d2` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [docs/ARCHITECTURE.md](https://github.com/JimKrider/trip-sitter/blob/main/docs/ARCHITECTURE.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/docs/ARCHITECTURE.md) | **Source SHA-256**: `4f508597615f83cc` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 # Trip Sitter Architecture
 
@@ -13,9 +13,9 @@ This document defines the Two-Key verification architecture, component contracts
 
 ## 1. Core Architectural Principles
 
-- **Deterministic First & Zero-Token Routing (Key 1)**: Mechanical invariants — manifest schemas, skill byte ceilings, broken relative links, missing repository file paths (outside fenced code blocks), unresolved stubs, dual-packed numeric table cells, and ledger hash integrity — execute in zero-dependency `Python 3.9+` ([scripts/grounding_check.py](https://github.com/JimKrider/trip-sitter/blob/main/scripts/grounding_check.py)) with zero LLM tokens. Key 1 also short-circuits failing drafts immediately (`--abort-on-key1-fail` -> `SKIPPED_KEY1_FAIL`), computes deterministic channel routing (`--plan-channels` -> `SKIPPED_ROUTER`), slices Markdown headings/tables per channel (`--emit-slices`), and skips clean unchanged Pass 2+ channels (`--recheck` / `--failed-only` -> `SKIPPED_CLEAN_CACHE`).
-- **Zero-History Tiered Blind Review (Key 2)**: Context-full authors carry anchoring bias from earlier turns. Only the required read-only channels (`trip-docs` & `trip-sync` on fast `flash`/`haiku`; `trip-quant`, `trip-proof`, & `trip-ops` on reasoning `pro`/`sonnet`) run in isolated contexts against their scoped section slices so persuasive prose cannot mask missing evidence.
-- **Universal Core + Extensible Domain Packs**: The five core channels cover universal engineering failure modes (metrics/units, codebase truth, spec contradictions, You Aren't Gonna Need It (YAGNI)/security/ops, and cross-surface drift), while specialized domain rules live cleanly in optional packs under `resources/standards/packs/` (such as `resources/standards/packs/finance-crypto.md`).
+- **Deterministic First, AST Grounding & Typed Claim Categorization (Key 1)**: Mechanical invariants — manifest schemas, skill byte ceilings, broken relative links, missing repository file paths, Python `ast` CLI flags (`UNKNOWN_CLI_FLAG`) and `file.py::Symbol` definitions (`MISSING_SYMBOL`), YAML 1.2 colon hazards, unresolved stubs, dual-packed numeric table cells, and ledger hash integrity — execute in zero-dependency `Python 3.9+` ([scripts/grounding_check.py](https://github.com/JimKrider/trip-sitter/blob/main/scripts/grounding_check.py)) with zero LLM tokens. Key 1 short-circuits failing drafts immediately (`--abort-on-key1-fail` -> `SKIPPED_KEY1_FAIL`), parses `tree-sitter`-style line-anchored claim inventories across all five categories (`--extract-nodes`), computes deterministic channel routing (`--plan-channels` -> `SKIPPED_ROUTER`), prepends pre-parsed category node queues onto section slices (`--emit-slices`), and skips clean unchanged Pass 2+ channels (`--recheck` / `--failed-only` -> `SKIPPED_CLEAN_CACHE`).
+- **Zero-History Tiered Blind Review + Negative-Space Boundary (Key 2)**: Context-full authors carry anchoring bias from earlier turns. Only the required read-only channels (`trip-docs` & `trip-sync` on fast `flash`/`haiku`; `trip-quant`, `trip-proof`, & `trip-ops` on reasoning `pro`/`sonnet`) run in isolated contexts against their pre-categorized section slices — verifying both Key 1's extracted node queue and negative-space architectural omissions (missing locks, unstated auth checks, or absent rollbacks) that no static parser can tokenize.
+- **Universal Core + Extensible Domain Packs**: The five core channels cover universal engineering failure modes (metrics/units, codebase truth, spec contradictions, You Aren't Gonna Need It (YAGNI)/security/ops, and cross-surface drift), while specialized domain rules and token patterns live cleanly in optional packs under `resources/standards/packs/` (such as `resources/standards/packs/finance-crypto.md` passed via `--standard`).
 - **Multi-Surface Discovery & Zero-MCP Gemini Sync**: Root `plugin.json` supports local Antigravity CLI/App installation; `.agents/skills.json`, `.agents/agents.json`, and the auto-synced `.agents/skills/*/SKILL.md` mirror enable Antigravity Cloud Remote Project discovery; `gemini-extension.json`, `GEMINI.md`, and `commands/*.toml` power native Gemini CLI installation; and `scripts/sync_gemini_bundle.py` exports a flat, hash-verified `gemini-sync/` folder with GitHub backlinks (requiring no Model Context Protocol (MCP) server) for Gemini Web, Gems, NotebookLM, and Google Drive.
 - **Multi-Transport Telemetry & Eval Streaming**: [scripts/telemetry_ledger.py](https://github.com/JimKrider/trip-sitter/blob/main/scripts/telemetry_ledger.py) records `/trip-check` verdicts, per-section `SHA-256` hashes (`section_hashes`), and `evals/planted_hallucinations.json` benchmark scores locally under advisory file locking (`.tripsitter/{runs,evals}.jsonl`) and optionally syncs to a user-linked 4-tab Google Sheet via Apps Script Webhook ([scripts/trip_sitter_sheet_webhook.gs](https://github.com/JimKrider/trip-sitter/blob/main/scripts/trip_sitter_sheet_webhook.gs)), Google Sheets REST API v4 (`TRIP_SITTER_GOOGLE_TOKEN` or Google Cloud `gcloud` Application Default Credentials (`ADC`)), or Antigravity's `gsheets` CLI. All transports enforce zero hardcoded Sheet IDs, formula-injection escaping, symlink/repo-config trust gating, `Run_ID`/`Eval_ID` deduplication, and `--sync-pending` offline replay.
 
@@ -25,7 +25,7 @@ This document defines the Two-Key verification architecture, component contracts
 flowchart TD
     Human["Human Architect (Final Authority)"]
     Author["Context-Full Author"]
-    Key1["Key 1: Fail-Fast Gate, Router & Slicer (scripts/grounding_check.py)"]
+    Key1["Key 1: Fail-Fast Gate, AST Categorizer & Slicer (scripts/grounding_check.py)"]
     Sitter["Key 2 Orchestrator (trip-sitter)"]
     Resolve["Remediation Loop (/trip-resolve + --recheck)"]
     Ledger["SHA-256 Ledger (GROUNDING_LEDGER.md)"]
@@ -79,7 +79,7 @@ flowchart TD
 | Gemini Sync Bundle | `gemini-sync/SYNC_MANIFEST.md` | Flat `.md` export (`22` canonical sources + `3` generated manifest/Gem files) verified byte-for-byte via `--verify` in CI. |
 | Telemetry & Evals | `scripts/telemetry_ledger.py` | Zero hardcoded Sheet/Webhook IDs; 4-tab Sheet schema (`00_Summary_Dashboard`, `Trip_Sitter_Runs`, `Channel_Breakdown`, `Eval_Calibration`); caches `section_hashes` for `--recheck`. |
 
-- **Context & Token Discipline**: Every `SKILL.md` offloads detailed standards into `resources/standards/*.md` and `resources/standards/packs/*.md`, while `grounding_check.py --plan-channels --emit-slices` feeds each required subagent only the Markdown sections matching its lens (`QUANT` gets numeric/table sections; `SYNC` gets cross-surface sections + modified file list).
+- **Context & Token Discipline**: Every `SKILL.md` offloads detailed standards into `resources/standards/*.md` and `resources/standards/packs/*.md`, while `grounding_check.py --plan-channels --emit-slices` prepends a compact `Key 1 Pre-Parsed <CHANNEL> Node Queue` (including a global equation/bound index for `QUANT` and Python `ast`-resolved symbol/flag summaries for `PROOF`) above each channel's scoped Markdown sections.
 - **Honest Failure vs. Deterministic Skip Accounting**: *Required channels* are every channel marked `required: true` by `--plan-channels`, `--recheck` / `--failed-only`, `Preset`, or `--only`. Untouched or cached channels record `SKIPPED_ROUTER` or `SKIPPED_CLEAN_CACHE` (valid for `GROUNDED -- TWO-KEY GO`), whereas Key 1 short-circuits record `SKIPPED_KEY1_FAIL` (`HALLUCINATING -- NO-GO`) and failed/timed-out required channels record `NOT_RUN`.
 
 ## 4. Two-Key Verdict Matrix
@@ -104,7 +104,7 @@ flowchart TD
 ```bash
 python3 scripts/grounding_check.py --strict
 python3 scripts/sync_gemini_bundle.py --verify
-python3 scripts/grounding_check.py --audit-doc docs/ARCHITECTURE.md --plan-channels
+python3 scripts/grounding_check.py --audit-doc docs/ARCHITECTURE.md --extract-nodes --plan-channels
 python3 scripts/grounding_check.py --audit-doc README.md
 python3 scripts/grounding_check.py --audit-doc GEMINI.md
 python3 scripts/grounding_check.py --audit-doc CONTRIBUTING.md

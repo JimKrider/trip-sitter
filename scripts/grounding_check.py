@@ -12,6 +12,7 @@ Zero-dependency Python 3.9+ CLI (stdlib only) supporting:
 from __future__ import annotations
 
 import argparse
+import ast
 import contextlib
 import datetime as dt
 import fnmatch
@@ -67,6 +68,53 @@ INLINE_BACKTICK_RE = re.compile(r"`([^`]+)`")
 EMBEDDED_PATH_RE = re.compile(
     r"(?<![A-Za-z0-9_./:-])([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+\.(?:py|md|json|yml|yaml|svg|sh|sql|csv|toml|gs))(?![A-Za-z0-9_.-])"
 )
+PY_SYMBOL_REF_RE = re.compile(
+    r"(?<![A-Za-z0-9_./:-])([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.py)::([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)"
+)
+CLI_LONG_FLAG_RE = re.compile(r"(?<![A-Za-z0-9_-])(--[a-z0-9][a-z0-9-]*)(?![A-Za-z0-9_-])")
+SCALAR_NODE_RE = re.compile(
+    r"(?:"
+    r"[$€£]\d[\d,]*(?:\.\d+)?[KMBTkmbt]?"
+    r"|\b\d[\d,]*(?:\.\d+)?\s*(?:%|bps\b|ms\b|us\b|ns\b|s\b|sec\b|m\b|min\b|h\b|hr\b|d\b|kb\b|mb\b|gb\b|tb\b|kib\b|mib\b|gib\b|tib\b|b\b|x\b|rps\b|qps\b)"
+    r")",
+    re.IGNORECASE,
+)
+EQUATION_NODE_RE = re.compile(
+    r"(?:"
+    r"(?:\b[A-Za-z_][A-Za-z0-9_]*|\b\d[\d,.\s()/*+-]*)\s*(?:==|!=|<=|>=|=)\s*[-+$€£(]?\s*\d[\d,./\s*+-]*(?:%|bps\b|ms\b|s\b|b\b|kb\b|mb\b|gb\b|x\b)?"
+    r"|(?:<=|>=|<|>)\s*\d[\d,]*(?:\.\d+)?\s*(?:%|bps\b|ms\b|s\b|b\b|kb\b|mb\b|gb\b|kib\b|mib\b|x\b)"
+    r")",
+    re.IGNORECASE,
+)
+ACRONYM_TOKEN_RE = re.compile(r"\b([A-Z](?:[A-Z0-9]{1,9}(?:-[A-Z0-9]{1,6})?|-[A-Z0-9]{2,8}))\b")
+FLUFF_QUALIFIER_RE = re.compile(
+    r"\b(seamless(?:ly)?|robust|blazingly\s+fast|effortless(?:ly)?|resilient|appropriately|gracefully|as\s+needed)\b",
+    re.IGNORECASE,
+)
+
+COMMON_ACRONYMS = {
+    "AI", "ADC", "API", "ASCII", "AST", "AWS", "BMP", "CAISO", "CAS", "CEX", "CI", "CD",
+    "CIK", "CIO", "CLI", "COO", "COT", "CPU", "CRM", "CSS", "CST", "CSV", "CUSIP", "DAT",
+    "DB", "DC", "DIR", "DNS", "DOC", "DOCS", "DOGE", "DPI", "DTI", "DXY", "EGM", "EIA",
+    "EOF", "ERCOT", "ERP", "ET", "ETF", "EXIF", "FAIL", "FALSE", "FDR", "FIGI", "FIXME",
+    "FOF", "FP", "FTS", "GAS", "GB", "GCP", "GEX", "GFM", "GHA", "GIB", "GIT", "GO", "GPS",
+    "GPU", "GUI", "HEAD", "HEIC", "HN", "HPC", "HR", "HTML", "HTTP", "HTTPS", "IAM", "ID",
+    "IDE", "IEEE", "IEEE-754", "II", "III", "INFO", "IO", "IP", "IPI", "IPTC", "ISO", "IV",
+    "JSON", "JSONL", "JWT", "KB", "KIB", "KPI", "LEI", "LLC", "LLM", "L1", "L2", "MAC",
+    "MAIN", "MAJOR", "MB", "MCP", "MD", "MIB", "MISO", "ML", "MNAV", "MP", "MS", "MVP",
+    "NA", "NARA", "NAV", "NIT", "NITS", "NO", "NO-GO", "NONE", "NULL", "NYC", "OAUTH",
+    "OCC", "OK", "OMML", "OPS", "ORM", "OS", "OSS", "PA", "PASS", "PDF", "PII", "PJM",
+    "PNG", "POSIX", "PR", "PRO", "PROOF", "QPS", "QUANT", "RAM", "REST", "REV", "RGB",
+    "RND", "RPC", "RPS", "RRP", "RSS", "SAAS", "SAP", "SDD", "SDK", "SDR", "SEC", "SEM",
+    "SEO", "SHA", "SHA-256", "SHACL", "SHT", "SK", "SLA", "SLO", "SQL", "SSH", "SSL",
+    "SSO", "SSRF", "STUB", "SVG", "SYNC", "TB", "TBD", "TCP", "TEXT", "TGA", "TIB", "TIC",
+    "TLS", "TODO", "TOC", "TOML", "TP", "TRIZ", "TSV", "TTL", "UI", "UK", "URI", "URL",
+    "US", "USA", "USB", "USD", "UTC", "UTF", "UTF-8", "UTF-16", "UTXO", "UUID", "V1", "V2",
+    "V4", "VIP", "VM", "VPC", "VWAP", "WARN", "WASM", "WIN", "WMT", "XML", "XSS", "YAGNI",
+    "YAML",
+}
+
+_PY_AST_CACHE: dict[tuple[str, int], dict[str, Any]] = {}
 
 LEDGER_BLOCK_HEADER_RE = re.compile(r"^## Block #(\d{3,})\s*$")
 LEDGER_FIELD_RE = re.compile(r"^- `([a-z0-9_]+)`: `(.*)`\s*$")
@@ -480,6 +528,258 @@ def validate_strict(repo_root: Path) -> dict[str, Any]:
     }
 
 
+def extract_python_ast_surface(py_path: Path) -> dict[str, Any]:
+    """Deterministically parse functions, classes, constants, and argparse flags from a Python file."""
+    resolved = py_path.resolve()
+    try:
+        mtime_ns = resolved.stat().st_mtime_ns
+    except OSError:
+        return {
+            "parse_ok": False,
+            "functions": {},
+            "classes": {},
+            "constants": [],
+            "cli_flags": [],
+            "closed_argparse": False,
+        }
+    cache_key = (str(resolved), mtime_ns)
+    cached = _PY_AST_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    try:
+        source = resolved.read_text(encoding="utf-8", errors="replace")
+        tree = ast.parse(source, filename=str(resolved))
+    except SyntaxError:
+        surface = {
+            "parse_ok": False,
+            "functions": {},
+            "classes": {},
+            "constants": [],
+            "cli_flags": [],
+            "closed_argparse": False,
+        }
+        _PY_AST_CACHE[cache_key] = surface
+        return surface
+
+    functions: dict[str, list[int]] = {}
+    classes: dict[str, list[int]] = {}
+    constants: set[str] = set()
+    cli_flags: set[str] = set()
+    imports_argparse = False
+    uses_parse_known = False
+    dynamic_add_arg = False
+
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            end_ln = getattr(node, "end_lineno", node.lineno) or node.lineno
+            functions[node.name] = [node.lineno, end_ln]
+        elif isinstance(node, ast.ClassDef):
+            end_ln = getattr(node, "end_lineno", node.lineno) or node.lineno
+            classes[node.name] = [node.lineno, end_ln]
+            for item in node.body:
+                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    m_end = getattr(item, "end_lineno", item.lineno) or item.lineno
+                    functions[f"{node.name}.{item.name}"] = [item.lineno, m_end]
+                    functions.setdefault(item.name, [item.lineno, m_end])
+        elif isinstance(node, ast.Assign):
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Name):
+                    constants.add(tgt.id)
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            constants.add(node.target.id)
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            if any(alias.name == "argparse" for alias in node.names):
+                imports_argparse = True
+        elif isinstance(node, ast.ImportFrom):
+            if node.module == "argparse":
+                imports_argparse = True
+        elif isinstance(node, ast.Call):
+            attr_name = node.func.attr if isinstance(node.func, ast.Attribute) else None
+            if attr_name == "parse_known_args":
+                uses_parse_known = True
+            elif attr_name == "add_argument":
+                for arg in node.args:
+                    if isinstance(arg, ast.Starred):
+                        dynamic_add_arg = True
+                    elif isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                        if arg.value.startswith("--") and len(arg.value) > 2:
+                            cli_flags.add(arg.value.split("=", 1)[0])
+                    else:
+                        dynamic_add_arg = True
+
+    closed_argparse = bool(
+        imports_argparse and cli_flags and not uses_parse_known and not dynamic_add_arg
+    )
+    if closed_argparse:
+        cli_flags.add("--help")
+
+    surface = {
+        "parse_ok": True,
+        "functions": functions,
+        "classes": classes,
+        "constants": sorted(constants),
+        "cli_flags": sorted(cli_flags),
+        "closed_argparse": closed_argparse,
+    }
+    _PY_AST_CACHE[cache_key] = surface
+    return surface
+
+
+def _resolve_repo_py_script(raw_script: str, doc_path: Path, repo_root: Path) -> Path | None:
+    """Resolve a `.py` path (including `<plugin-root>/...` placeholders when inside that repo) inside `repo_root`."""
+    cleaned = raw_script.strip().strip("\"'")
+    for prefix in ("<plugin-root>/", "<extension-root>/", "<trip-sitter>/", "./"):
+        if cleaned.startswith(prefix):
+            cleaned = cleaned[len(prefix) :]
+            break
+    if not cleaned or "<" in cleaned or ">" in cleaned or "*" in cleaned:
+        return None
+    resolved_root = repo_root.resolve()
+    for candidate in (repo_root / cleaned, doc_path.parent / cleaned):
+        if candidate.is_file() and candidate.suffix == ".py":
+            resolved = candidate.resolve()
+            if resolved.is_relative_to(resolved_root):
+                return resolved
+    return None
+
+
+def _extract_fenced_shell_commands(text: str) -> list[tuple[int, str]]:
+    """Extract logical shell lines (joining trailing backslash continuations) from fenced shell blocks."""
+    commands: list[tuple[int, str]] = []
+    in_fence = False
+    is_shell_fence = False
+    fence_marker = ""
+    acc_lines: list[str] = []
+    acc_start = 0
+
+    for lineno, raw_line in enumerate(text.splitlines(), start=1):
+        stripped = raw_line.lstrip()
+        if not in_fence and (stripped.startswith("```") or stripped.startswith("~~~")):
+            in_fence = True
+            fence_marker = stripped[:3]
+            lang = stripped[3:].strip().lower().split()[0] if stripped[3:].strip() else ""
+            is_shell_fence = lang in ("bash", "sh", "shell", "zsh", "console")
+            continue
+        if in_fence and stripped.startswith(fence_marker):
+            if acc_lines:
+                commands.append((acc_start, " ".join(acc_lines)))
+                acc_lines = []
+            in_fence = False
+            is_shell_fence = False
+            fence_marker = ""
+            continue
+        if in_fence and is_shell_fence:
+            code_line = raw_line.strip()
+            if not code_line or code_line.startswith("#"):
+                if acc_lines:
+                    commands.append((acc_start, " ".join(acc_lines)))
+                    acc_lines = []
+                continue
+            if code_line.startswith("$ "):
+                code_line = code_line[2:].lstrip()
+            if not acc_lines:
+                acc_start = lineno
+            if code_line.endswith("\\"):
+                acc_lines.append(code_line[:-1].strip())
+            else:
+                acc_lines.append(code_line)
+                commands.append((acc_start, " ".join(acc_lines)))
+                acc_lines = []
+
+    if acc_lines:
+        commands.append((acc_start, " ".join(acc_lines)))
+    return commands
+
+
+def _audit_ast_cli_and_symbols(
+    text: str,
+    non_fenced: list[tuple[int, str]],
+    doc_path: Path,
+    repo_root: Path,
+    active_ignores: list[str],
+) -> list[str]:
+    """Verify CLI flags and `file.py::Symbol` references against Python ASTs of existing repository files."""
+    findings: list[str] = []
+    resolved_root = repo_root.resolve()
+    seen_findings: set[str] = set()
+
+    # 1. Explicit `path/to/module.py::Symbol` references in inline backticks
+    for lineno, line in non_fenced:
+        for span_match in INLINE_BACKTICK_RE.finditer(line):
+            span = span_match.group(1)
+            for sym_match in PY_SYMBOL_REF_RE.finditer(span):
+                raw_py, sym_name = sym_match.group(1), sym_match.group(2)
+                if is_ignored_path(raw_py, active_ignores):
+                    continue
+                resolved_py = _resolve_repo_py_script(raw_py, doc_path, repo_root)
+                if resolved_py is None:
+                    continue
+                surface = extract_python_ast_surface(resolved_py)
+                if not surface["parse_ok"]:
+                    continue
+                known_symbols = (
+                    set(surface["functions"].keys())
+                    | set(surface["classes"].keys())
+                    | set(surface["constants"])
+                )
+                if sym_name not in known_symbols:
+                    rel_py = resolved_py.relative_to(resolved_root).as_posix()
+                    msg = (
+                        f"MISSING_SYMBOL (line {lineno}): Symbol '{sym_name}' is not defined in `{rel_py}`."
+                    )
+                    if msg not in seen_findings:
+                        seen_findings.add(msg)
+                        findings.append(msg)
+
+    # 2. CLI `--flag` invocations targeting existing closed-argparse Python scripts
+    command_candidates: list[tuple[int, str]] = []
+    for lineno, line in non_fenced:
+        for span_match in INLINE_BACKTICK_RE.finditer(line):
+            command_candidates.append((lineno, span_match.group(1)))
+    command_candidates.extend(_extract_fenced_shell_commands(text))
+
+    py_cmd_re = re.compile(
+        r"(?:^|\bpython3?\s+)((?:<[A-Za-z0-9_.-]+>/)?[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.py)\b(.*)$"
+    )
+    for lineno, raw_cmd in command_candidates:
+        for segment in re.split(r"\s*(?:&&|\|\||;|\|)\s*", raw_cmd):
+            seg = segment.strip()
+            if not seg:
+                continue
+            cmd_match = py_cmd_re.search(seg)
+            if not cmd_match:
+                continue
+            raw_script, trailing = cmd_match.group(1), cmd_match.group(2)
+            resolved_py = _resolve_repo_py_script(raw_script, doc_path, repo_root)
+            if resolved_py is None:
+                continue
+            rel_py = resolved_py.relative_to(resolved_root).as_posix()
+            if is_ignored_path(rel_py, active_ignores):
+                continue
+            surface = extract_python_ast_surface(resolved_py)
+            if not surface["closed_argparse"]:
+                continue
+            # Strip quoted argument literals so flags inside quoted strings (e.g. --summary "--foo") are ignored
+            unquoted = re.sub(r'"[^"]*"|\'[^\']*\'', ' "" ', trailing)
+            unquoted = unquoted.split(" -- ", 1)[0]
+            allowed_flags = set(surface["cli_flags"])
+            for flag_match in CLI_LONG_FLAG_RE.finditer(unquoted):
+                flag_tok = flag_match.group(1)
+                if flag_tok not in allowed_flags:
+                    msg = (
+                        f"UNKNOWN_CLI_FLAG (line {lineno}): CLI flag '{flag_tok}' is not defined "
+                        f"in argparse of `{rel_py}`."
+                    )
+                    if msg not in seen_findings:
+                        seen_findings.add(msg)
+                        findings.append(msg)
+
+    return findings
+
+
 def load_ignore_globs(repo_root: Path, extra_globs: list[str] | None = None) -> list[str]:
     """Load runtime-file ignore globs from optional .tripsitterignore plus CLI flags."""
     patterns: list[str] = []
@@ -626,6 +926,9 @@ def audit_document(
             para_words += len(stripped.split())
 
     flush_paragraph()
+
+    # 2. Deterministic Python AST CLI flag & symbol verification (0 LLM tokens)
+    findings.extend(_audit_ast_cli_and_symbols(text, non_fenced, doc_path, repo_root, active_ignores))
 
     try:
         rel_doc_str = doc_path.resolve().relative_to(resolved_repo_root).as_posix()
@@ -933,7 +1236,7 @@ OPS_SIGNAL_RE = re.compile(
 SYNC_SIGNAL_RE = re.compile(
     r"\b(?:"
     r"plugin\.json|gemini-extension\.json|skills\.json|agents\.json|sync_manifest|gemini-sync"
-    r"|cross-surface|mirror|downstream|commands/|skills/|agents/|wiki"
+    r"|cross-surface|mirror|downstream|commands/|skills/|agents/|wiki|manifest\w*|ci\s+workflow\w*"
     r")\b",
     re.IGNORECASE,
 )
@@ -1156,6 +1459,466 @@ def _load_prior_run_for_doc(
     return matched
 
 
+def _is_acronym_expanded(token: str, prefix_text: str) -> bool:
+    """Check whether `Full Phrase (TOKEN)` with matching leading initials appears in `prefix_text`."""
+    letters = [ch.upper() for ch in token if ch.isalpha()]
+    if len(letters) < 2:
+        return True
+    pat = re.compile(
+        r"([A-Za-z][A-Za-z0-9'-]*(?:\s+[A-Za-z][A-Za-z0-9'-]*){1,8})\s*\(\s*`?"
+        + re.escape(token)
+        + r"`?\s*\)"
+    )
+    stop_words = {"of", "the", "and", "in", "to", "for", "a", "an", "on", "by", "or", "with"}
+    for m in pat.finditer(prefix_text):
+        phrase = m.group(1)
+        words = [w for p in re.split(r"[\s-]+", phrase) for w in [p.strip("`'\"")] if w]
+        initials_all = [w[0].upper() for w in words if w[0].isalpha()]
+        initials_filtered = [w[0].upper() for w in words if w.lower() not in stop_words and w[0].isalpha()]
+        n = len(letters)
+        if (len(initials_all) >= n and initials_all[-n:] == letters) or (
+            len(initials_filtered) >= n and initials_filtered[-n:] == letters
+        ):
+            return True
+    return False
+
+
+def _collect_repo_surface_inventory(repo_root: Path) -> dict[str, Any]:
+    """Build a zero-token inventory of paired manifests, skills, commands, agents, and CI workflows."""
+    manifests = [
+        rel
+        for rel in (
+            "plugin.json",
+            "gemini-extension.json",
+            ".agents/skills.json",
+            ".agents/agents.json",
+            "gemini-sync/sync_manifest.json",
+        )
+        if (repo_root / rel).is_file()
+    ]
+    skills_dir = repo_root / "skills"
+    skills_count = (
+        sum(1 for p in skills_dir.iterdir() if p.is_dir() and (p / "SKILL.md").is_file())
+        if skills_dir.is_dir()
+        else 0
+    )
+    cmds_dir = repo_root / "commands"
+    commands_count = len(list(cmds_dir.glob("*.toml"))) if cmds_dir.is_dir() else 0
+    agents_dir = repo_root / "agents"
+    agents_count = len(list(agents_dir.glob("*.md"))) if agents_dir.is_dir() else 0
+    wf_dir = repo_root / ".github" / "workflows"
+    workflows = (
+        sorted(p.name for p in wf_dir.iterdir() if p.suffix in (".yml", ".yaml"))
+        if wf_dir.is_dir()
+        else []
+    )
+    return {
+        "manifests": manifests,
+        "skills_count": skills_count,
+        "commands_count": commands_count,
+        "agents_count": agents_count,
+        "workflows": workflows,
+    }
+
+
+def extract_typed_nodes(
+    doc_path: Path,
+    repo_root: Path,
+    *,
+    git_ctx: dict[str, Any] | None = None,
+    standard_paths: list[Path] | None = None,
+    ignore_globs: list[str] | None = None,
+) -> dict[str, Any]:
+    """Parse a Markdown spec and referenced repo files into tree-sitter-style typed category queues."""
+    raw_text = doc_path.read_text(encoding="utf-8", errors="replace") if doc_path.is_file() else ""
+    active_ignores = load_ignore_globs(repo_root, ignore_globs)
+    resolved_root = repo_root.resolve()
+    non_fenced = strip_fenced_code_blocks(raw_text)
+    all_lines = raw_text.splitlines()
+    git_info = git_ctx if git_ctx is not None else _inspect_git_diff_context(doc_path, repo_root)
+
+    # 1. QUANT nodes: global equations/bounds, unit/currency scalars, and Markdown tables
+    equations: list[dict[str, Any]] = []
+    scalars: list[dict[str, Any]] = []
+    tables: list[dict[str, Any]] = []
+
+    in_table = False
+    t_start = 0
+    t_headers: list[str] = []
+    t_rows = 0
+    t_last_line = 0
+
+    for lineno, line in non_fenced:
+        stripped = line.strip()
+        if stripped.startswith("|") and "|" in stripped[1:]:
+            is_sep = all(c in "|-: " for c in stripped)
+            cells = [c.strip() for c in stripped.strip("|").split("|")]
+            if not in_table:
+                in_table = True
+                t_start = lineno
+                t_headers = cells
+                t_rows = 0
+            elif not is_sep:
+                t_rows += 1
+            t_last_line = lineno
+        else:
+            if in_table:
+                tables.append(
+                    {
+                        "start_line": t_start,
+                        "end_line": t_last_line,
+                        "cols": len(t_headers),
+                        "rows": t_rows,
+                        "headers": t_headers[:6],
+                    }
+                )
+                in_table = False
+
+        for eq_m in EQUATION_NODE_RE.finditer(line):
+            expr = " ".join(eq_m.group(0).split())
+            if len(expr) >= 3:
+                equations.append({"line": lineno, "expr": expr[:80]})
+        for sc_m in SCALAR_NODE_RE.finditer(line):
+            scalars.append({"line": lineno, "value": " ".join(sc_m.group(0).split())})
+
+    if in_table:
+        tables.append(
+            {
+                "start_line": t_start,
+                "end_line": t_last_line,
+                "cols": len(t_headers),
+                "rows": t_rows,
+                "headers": t_headers[:6],
+            }
+        )
+
+    # 2. PROOF nodes: referenced repo files + Python AST surfaces, CLI flags, storage/determinism claims
+    referenced_paths: dict[str, int] = {}
+    for lineno, line in non_fenced:
+        for span_m in INLINE_BACKTICK_RE.finditer(line):
+            for pm in EMBEDDED_PATH_RE.finditer(span_m.group(1)):
+                cand = pm.group(1)
+                if not cand.startswith(("http", "/", "..", "~")) and "<" not in cand and "*" not in cand:
+                    referenced_paths.setdefault(cand, lineno)
+        cleaned_no_code = strip_inline_code(line)
+        for lm in MD_LINK_RE.finditer(cleaned_no_code):
+            tgt = lm.group(1).strip().split("#", 1)[0]
+            if tgt and not tgt.startswith(("http://", "https://", "mailto:")):
+                resolved_l = (doc_path.parent / tgt).resolve()
+                if resolved_l.is_file() and resolved_l.is_relative_to(resolved_root):
+                    referenced_paths.setdefault(resolved_l.relative_to(resolved_root).as_posix(), lineno)
+
+    for lineno, cmd_str in _extract_fenced_shell_commands(raw_text):
+        for pm in EMBEDDED_PATH_RE.finditer(cmd_str):
+            cand = pm.group(1)
+            if not cand.startswith(("http", "/", "..", "~")) and "<" not in cand and "*" not in cand:
+                referenced_paths.setdefault(cand, lineno)
+
+    doc_identifiers = set(re.findall(r"\b([A-Za-z_][A-Za-z0-9_]{2,})\b", raw_text))
+    resolved_code_files: list[dict[str, Any]] = []
+    known_script_flags: dict[str, set[str]] = {}
+    for rel_cand, first_ln in sorted(referenced_paths.items(), key=lambda kv: kv[1]):
+        if is_ignored_path(rel_cand, active_ignores):
+            continue
+        cand_path = repo_root / rel_cand
+        if not cand_path.exists() and (doc_path.parent / rel_cand).exists():
+            cand_path = (doc_path.parent / rel_cand).resolve()
+        exists = cand_path.is_file()
+        entry: dict[str, Any] = {"line": first_ln, "path": rel_cand, "exists": exists}
+        if exists and cand_path.suffix == ".py":
+            surf = extract_python_ast_surface(cand_path)
+            if surf["parse_ok"]:
+                matched_syms = []
+                for fn_name, span in sorted(surf["functions"].items()):
+                    if "." not in fn_name and fn_name in doc_identifiers:
+                        matched_syms.append(f"{fn_name}@L{span[0]}-{span[1]}")
+                for cls_name, span in sorted(surf["classes"].items()):
+                    if cls_name in doc_identifiers:
+                        matched_syms.append(f"{cls_name}@L{span[0]}-{span[1]}")
+                entry["functions_count"] = len(surf["functions"])
+                entry["classes_count"] = len(surf["classes"])
+                entry["cli_flags"] = surf["cli_flags"]
+                entry["matched_symbols"] = matched_syms[:12]
+                if surf["closed_argparse"]:
+                    known_script_flags[rel_cand] = set(surf["cli_flags"])
+        resolved_code_files.append(entry)
+
+    all_known_flags = set().union(*known_script_flags.values()) if known_script_flags else set()
+    cli_flag_nodes: list[dict[str, Any]] = []
+    seen_flags: set[tuple[int, str]] = set()
+    for lineno, line in enumerate(all_lines, start=1):
+        for fm in CLI_LONG_FLAG_RE.finditer(line):
+            fl = fm.group(1)
+            if (lineno, fl) in seen_flags:
+                continue
+            seen_flags.add((lineno, fl))
+            status = "VERIFIED_AST" if fl in all_known_flags else "UNBOUND_OR_UNVERIFIED"
+            cli_flag_nodes.append({"line": lineno, "flag": fl, "status": status})
+
+    proof_claim_re = re.compile(
+        r"\b(upsert|idempoten\w*|without\s+locking|overwrite\w*|in\s+place|summary\s+prompt|mental\s+math|backing\s+(?:query|script)|sha-?256|schema|primary\s+key)\b",
+        re.IGNORECASE,
+    )
+    proof_claims: list[dict[str, Any]] = []
+    for lineno, line in non_fenced:
+        if proof_claim_re.search(line):
+            proof_claims.append({"line": lineno, "snippet": " ".join(line.strip().split())[:110]})
+
+    # 3. DOCS nodes: heading outline, acronym first-use expansion status, vague qualifiers, cadence/modal rules
+    headings: list[dict[str, Any]] = []
+    acronyms_seen: dict[str, dict[str, Any]] = {}
+    vague_qualifiers: list[dict[str, Any]] = []
+    normative_claims: list[dict[str, Any]] = []
+    cadence_norm_re = re.compile(
+        r"\b(every\s+\d+\s*(?:ms|s|sec|seconds|m|min|minutes|h|hours|d|days)|streaming\s+consumer|batch\s+runs?|continuously|must\s+not|never|strictly|prohibited)\b",
+        re.IGNORECASE,
+    )
+
+    running_prefix_lines: list[str] = []
+    for lineno, line in non_fenced:
+        running_prefix_lines.append(line)
+        stripped = line.strip()
+        hm = re.match(r"^(#{1,6})\s+(.*)$", stripped)
+        if hm:
+            headings.append({"line": lineno, "level": len(hm.group(1)), "title": hm.group(2).strip()})
+
+        prefix_joined = "\n".join(running_prefix_lines)
+        for am in ACRONYM_TOKEN_RE.finditer(line):
+            tok = am.group(1)
+            if tok in COMMON_ACRONYMS or tok in acronyms_seen:
+                continue
+            if tok.isdigit() or len(tok) < 3:
+                continue
+            acronyms_seen[tok] = {
+                "token": tok,
+                "first_line": lineno,
+                "expanded": _is_acronym_expanded(tok, prefix_joined),
+            }
+
+        fluff_hits = sorted({m.group(1).lower() for m in FLUFF_QUALIFIER_RE.finditer(line)})
+        if fluff_hits:
+            vague_qualifiers.append({"line": lineno, "terms": fluff_hits})
+
+        if not hm and cadence_norm_re.search(line):
+            normative_claims.append({"line": lineno, "snippet": " ".join(stripped.split())[:110]})
+
+    # 4. OPS nodes: infra/deploy surfaces, auth/trust surfaces, concurrency/retries, rollback + negative-space flags
+    infra_re = re.compile(
+        r"\b(kubernetes|k8s|kafka|docker|container|cloud\s+run|cron|schedule\w*|github\s+actions|webhook|apps\s+script|worker\w*|cluster)\b",
+        re.IGNORECASE,
+    )
+    auth_re = re.compile(
+        r"\b(tenant_id|oauth|iam|auth\w*|token\w*|secret\w*|permission\w*|header\w*|\.gitignore|ssrf)\b",
+        re.IGNORECASE,
+    )
+    lock_primitive_re = re.compile(
+        r"\b(lockservice|fcntl|flock|advisory\s+lock|for\s+update|compare-and-swap|requiredrevisionid|mutex|distributed\s+lock)\b",
+        re.IGNORECASE,
+    )
+    concurrency_re = re.compile(
+        r"\b(without\s+locking|concurrent\w*|lock\w*|retr(?:y|ies)|timeout\w*|quota\w*|rate-limit\w*)\b",
+        re.IGNORECASE,
+    )
+    rollback_re = re.compile(r"\b(rollback|kill-switch|revert|pause)\b", re.IGNORECASE)
+    negated_rollback_re = re.compile(r"\bno\s+changes?\s+to\b.*\brollback\b", re.IGNORECASE)
+
+    infra_surfaces: list[dict[str, Any]] = []
+    auth_surfaces: list[dict[str, Any]] = []
+    concurrency_claims: list[dict[str, Any]] = []
+    rollback_claims: list[dict[str, Any]] = []
+    has_lock_primitive = bool(lock_primitive_re.search(raw_text))
+    has_actionable_rollback = False
+
+    for lineno, line in non_fenced:
+        stripped = " ".join(line.strip().split())
+        inf_hits = sorted({m.group(1) for m in infra_re.finditer(line)})
+        if inf_hits:
+            infra_surfaces.append({"line": lineno, "terms": inf_hits})
+        au_hits = sorted({m.group(1) for m in auth_re.finditer(line)})
+        if au_hits:
+            auth_surfaces.append({"line": lineno, "terms": au_hits})
+        if concurrency_re.search(line):
+            concurrency_claims.append({"line": lineno, "snippet": stripped[:110]})
+        if rollback_re.search(line):
+            rollback_claims.append({"line": lineno, "snippet": stripped[:110]})
+            if not negated_rollback_re.search(line):
+                has_actionable_rollback = True
+
+    # 5. SYNC nodes: git diff files, live repo surface inventory, cross-surface prose claims
+    repo_surfaces = _collect_repo_surface_inventory(repo_root)
+    sync_claim_re = re.compile(
+        r"\b(plugin\.json|gemini-extension\.json|skills\.json|agents\.json|gemini-sync|manifest\w*|ci\s+workflow\w*|downstream|commands/|no\s+changes?\s+to)\b",
+        re.IGNORECASE,
+    )
+    sync_claims: list[dict[str, Any]] = []
+    for lineno, line in non_fenced:
+        if sync_claim_re.search(line):
+            sync_claims.append({"line": lineno, "snippet": " ".join(line.strip().split())[:110]})
+
+    # 6. Optional --standard domain pack token hits
+    domain_pack_hits: list[dict[str, Any]] = []
+    if standard_paths:
+        for sp in standard_paths:
+            if not sp.is_file():
+                continue
+            sp_text = sp.read_text(encoding="utf-8", errors="replace")
+            pack_tokens = {
+                m.group(1).strip()
+                for m in INLINE_BACKTICK_RE.finditer(sp_text)
+                if 2 <= len(m.group(1).strip()) <= 40 and " " not in m.group(1).strip()
+            }
+            matched_tokens = sorted(tok for tok in pack_tokens if tok in raw_text)[:20]
+            domain_pack_hits.append({"standard": sp.name, "matched_tokens": matched_tokens})
+
+    nodes: dict[str, Any] = {
+        "QUANT": {
+            "tables": tables,
+            "equations_and_bounds": equations,
+            "scalars": scalars,
+        },
+        "PROOF": {
+            "resolved_code_files": resolved_code_files,
+            "cli_flags": cli_flag_nodes,
+            "determinism_and_storage_claims": proof_claims,
+        },
+        "DOCS": {
+            "headings": headings,
+            "acronyms": list(acronyms_seen.values()),
+            "vague_qualifiers": vague_qualifiers,
+            "cadence_and_normative_claims": normative_claims,
+        },
+        "OPS": {
+            "infra_surfaces": infra_surfaces,
+            "auth_and_trust_surfaces": auth_surfaces,
+            "concurrency_and_retry_claims": concurrency_claims,
+            "rollback_claims": rollback_claims,
+            "negative_space_flags": {
+                "has_infra_or_deploy_surface": len(infra_surfaces) > 0,
+                "has_auth_surface": len(auth_surfaces) > 0,
+                "has_explicit_lock_primitive": has_lock_primitive,
+                "has_actionable_rollback_signal": has_actionable_rollback,
+            },
+        },
+        "SYNC": {
+            "changed_files": git_info.get("changed_files", []),
+            "repo_surfaces": repo_surfaces,
+            "cross_surface_claims": sync_claims,
+        },
+    }
+    if domain_pack_hits:
+        nodes["DOMAIN_PACKS"] = domain_pack_hits
+
+    node_counts = {
+        "QUANT": len(tables) + len(equations) + len(scalars),
+        "PROOF": len(resolved_code_files) + len(cli_flag_nodes) + len(proof_claims),
+        "DOCS": len(headings) + len(acronyms_seen) + len(vague_qualifiers) + len(normative_claims),
+        "OPS": len(infra_surfaces) + len(auth_surfaces) + len(concurrency_claims) + len(rollback_claims),
+        "SYNC": len(git_info.get("changed_files", [])) + len(sync_claims) + len(repo_surfaces["manifests"]),
+    }
+    return {
+        "node_counts": node_counts,
+        "categories": nodes,
+    }
+
+
+def _format_channel_node_queue(ch: str, typed_nodes: dict[str, Any]) -> list[str]:
+    """Render a compact, token-disciplined pre-parsed category checklist for `slice__<channel>.md`."""
+    cats = typed_nodes.get("categories", {})
+    cat = cats.get(ch, {})
+    bullets: list[str] = []
+
+    if ch == "QUANT":
+        if cat.get("tables"):
+            tbl_desc = "; ".join(
+                f"L{t['start_line']}-{t['end_line']} ({t['cols']}c x {t['rows']}r)"
+                for t in cat["tables"][:6]
+            )
+            bullets.append(f"- Tables ({len(cat['tables'])}): {tbl_desc}")
+        if cat.get("equations_and_bounds"):
+            eq_desc = "; ".join(
+                f"L{e['line']}: `{e['expr']}`" for e in cat["equations_and_bounds"][:10]
+            )
+            bullets.append(f"- Global Equations & Bounds ({len(cat['equations_and_bounds'])}): {eq_desc}")
+        if cat.get("scalars"):
+            sc_desc = ", ".join(f"L{s['line']}: `{s['value']}`" for s in cat["scalars"][:14])
+            bullets.append(f"- Extracted Scalars ({len(cat['scalars'])}): {sc_desc}")
+
+    elif ch == "PROOF":
+        if cat.get("resolved_code_files"):
+            f_items = []
+            for f in cat["resolved_code_files"][:8]:
+                sym_part = f", syms={f['matched_symbols'][:4]}" if f.get("matched_symbols") else ""
+                f_items.append(f"L{f['line']} `{f['path']}` (exists={f['exists']}{sym_part})")
+            bullets.append(f"- Code Refs ({len(cat['resolved_code_files'])}): {'; '.join(f_items)}")
+        if cat.get("cli_flags"):
+            fl_desc = ", ".join(
+                f"L{fl['line']} `{fl['flag']}` [{fl['status']}]" for fl in cat["cli_flags"][:10]
+            )
+            bullets.append(f"- CLI Flags ({len(cat['cli_flags'])}): {fl_desc}")
+        if cat.get("determinism_and_storage_claims"):
+            cl_desc = "; ".join(
+                f"L{c['line']}: \"{c['snippet']}\"" for c in cat["determinism_and_storage_claims"][:6]
+            )
+            bullets.append(f"- Storage & Provenance Claims ({len(cat['determinism_and_storage_claims'])}): {cl_desc}")
+
+    elif ch == "DOCS":
+        unexpanded = [a for a in cat.get("acronyms", []) if not a["expanded"]]
+        if unexpanded:
+            ac_desc = ", ".join(f"`{a['token']}`@L{a['first_line']}" for a in unexpanded[:10])
+            bullets.append(f"- Unexpanded Domain Acronyms ({len(unexpanded)}): {ac_desc}")
+        if cat.get("vague_qualifiers"):
+            vq_desc = "; ".join(
+                f"L{v['line']}: {', '.join(v['terms'])}" for v in cat["vague_qualifiers"][:6]
+            )
+            bullets.append(f"- Vague/Promotional Qualifiers ({len(cat['vague_qualifiers'])}): {vq_desc}")
+        if cat.get("cadence_and_normative_claims"):
+            nc_desc = "; ".join(
+                f"L{c['line']}: \"{c['snippet']}\"" for c in cat["cadence_and_normative_claims"][:6]
+            )
+            bullets.append(f"- Cadence & Rule Statements ({len(cat['cadence_and_normative_claims'])}): {nc_desc}")
+
+    elif ch == "OPS":
+        if cat.get("infra_surfaces"):
+            inf_desc = "; ".join(
+                f"L{i['line']}: {', '.join(i['terms'])}" for i in cat["infra_surfaces"][:6]
+            )
+            bullets.append(f"- Infra & Runtime Surfaces ({len(cat['infra_surfaces'])}): {inf_desc}")
+        if cat.get("auth_and_trust_surfaces"):
+            au_desc = "; ".join(
+                f"L{a['line']}: {', '.join(a['terms'])}" for a in cat["auth_and_trust_surfaces"][:6]
+            )
+            bullets.append(f"- Auth & Trust Surfaces ({len(cat['auth_and_trust_surfaces'])}): {au_desc}")
+        neg = cat.get("negative_space_flags", {})
+        if neg:
+            bullets.append(
+                f"- Negative-Space Signals: explicit_lock_primitive=`{neg.get('has_explicit_lock_primitive')}`, "
+                f"actionable_rollback_signal=`{neg.get('has_actionable_rollback_signal')}`"
+            )
+
+    elif ch == "SYNC":
+        rs = cat.get("repo_surfaces", {})
+        bullets.append(
+            f"- Repo Surface Inventory: manifests=`{rs.get('manifests', [])}`, "
+            f"skills=`{rs.get('skills_count', 0)}`, commands=`{rs.get('commands_count', 0)}`, "
+            f"agents=`{rs.get('agents_count', 0)}`, workflows=`{rs.get('workflows', [])}`"
+        )
+        if cat.get("cross_surface_claims"):
+            sc_desc = "; ".join(
+                f"L{c['line']}: \"{c['snippet']}\"" for c in cat["cross_surface_claims"][:6]
+            )
+            bullets.append(f"- Cross-Surface Claims ({len(cat['cross_surface_claims'])}): {sc_desc}")
+
+    for dp in cats.get("DOMAIN_PACKS", []):
+        if dp.get("matched_tokens"):
+            bullets.append(
+                f"- Domain Pack (`{dp['standard']}`) Matched Tokens: `{', '.join(dp['matched_tokens'][:10])}`"
+            )
+
+    if not bullets:
+        return []
+    return [f"## Key 1 Pre-Parsed `{ch}` Node Queue", "\n".join(bullets)]
+
+
 def plan_channels_and_slices(
     doc_path: Path,
     repo_root: Path,
@@ -1166,8 +1929,10 @@ def plan_channels_and_slices(
     failed_only: bool = False,
     runs_ledger_path: Path | None = None,
     emit_slices_dir: Path | None = None,
+    standard_paths: list[Path] | None = None,
+    ignore_globs: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Build a zero-token deterministic channel routing, model-tier, and section-slice plan."""
+    """Build a zero-token deterministic channel routing, typed-node queue, model-tier, and section-slice plan."""
     try:
         rel_doc = doc_path.resolve().relative_to(repo_root.resolve()).as_posix()
     except ValueError:
@@ -1198,10 +1963,20 @@ def plan_channels_and_slices(
             "decisions": decisions,
             "section_count": len(sections),
             "section_hashes": section_hashes,
+            "node_counts": {ch: 0 for ch in ALL_KEY2_CHANNELS},
             "slices": {},
         }
 
     git_ctx = _inspect_git_diff_context(doc_path, repo_root, diff_base=diff_base)
+    typed_nodes = extract_typed_nodes(
+        doc_path,
+        repo_root,
+        git_ctx=git_ctx,
+        standard_paths=standard_paths,
+        ignore_globs=ignore_globs,
+    )
+    node_counts = typed_nodes["node_counts"]
+
     diff_scoped = bool(diff_base and git_ctx["changed_line_numbers"])
     changed_line_set = set(git_ctx["changed_line_numbers"])
 
@@ -1224,21 +1999,21 @@ def plan_channels_and_slices(
     has_quant = any(s.get("has_table") for s in active_sections) or bool(QUANT_SIGNAL_RE.search(inspection_text))
     if has_quant:
         routed_required.add("QUANT")
-        reasons["QUANT"] = "Detected numeric scalars, units, formulas, or Markdown tables."
+        reasons["QUANT"] = f"Parsed {node_counts['QUANT']} QUANT nodes (scalars, units, equations, or tables)."
     else:
         reasons["QUANT"] = "No numbers, formulas, currency, or tables in active scope."
 
     has_proof = bool(EMBEDDED_PATH_RE.search(inspection_text) or PROOF_SIGNAL_RE.search(inspection_text))
     if has_proof:
         routed_required.add("PROOF")
-        reasons["PROOF"] = "Detected repository file paths, CLI flags, schemas, concurrency, or external URLs."
+        reasons["PROOF"] = f"Parsed {node_counts['PROOF']} PROOF nodes (code refs, CLI flags, schemas, or provenance)."
     else:
         reasons["PROOF"] = "No code paths, CLI flags, schemas, or external citations touched."
 
     has_ops = bool(OPS_SIGNAL_RE.search(inspection_text))
     if has_ops:
         routed_required.add("OPS")
-        reasons["OPS"] = "Detected deployment, cron/trigger, auth/secret, or operational/rollback terms."
+        reasons["OPS"] = f"Parsed {node_counts['OPS']} OPS nodes (infra, cron/trigger, auth, or rollback surfaces)."
     else:
         reasons["OPS"] = "No deployment, cron, auth, infra, or rollback sections touched."
 
@@ -1249,7 +2024,7 @@ def plan_channels_and_slices(
     )
     if has_sync:
         routed_required.add("SYNC")
-        reasons["SYNC"] = "Detected sibling file edits or cross-surface manifest/workflow references."
+        reasons["SYNC"] = f"Parsed {node_counts['SYNC']} SYNC nodes (sibling edits or manifest/workflow surfaces)."
     else:
         reasons["SYNC"] = "Self-contained single-file draft with no sibling manifest/config edits."
 
@@ -1280,7 +2055,6 @@ def plan_channels_and_slices(
                 if git_ctx["has_sibling_changes"]:
                     dirty_channels_from_edits.add("SYNC")
         elif str(prior_run.get("doc_sha256") or "") != sha256_bytes(raw_text.encode("utf-8")):
-            # Prior run had no section_hashes and document changed -> treat routed channels as dirty
             dirty_channels_from_edits.update(routed_required)
 
         for ch_entry in prior_run.get("channels") or []:
@@ -1295,7 +2069,6 @@ def plan_channels_and_slices(
             if ch_stat in ("NO-GO", "NOT_RUN", "SKIPPED_KEY1_FAIL") or b_cnt > 0 or m_cnt > 0:
                 failed_prior_channels.add(ch_name)
 
-        # Fallback if prior run had blockers/majors but omitted per-channel rows
         if not (prior_run.get("channels") or []) and (
             int(prior_run.get("blockers", 0)) > 0
             or int(prior_run.get("majors", 0)) > 0
@@ -1350,13 +2123,12 @@ def plan_channels_and_slices(
         }
         required_list.append(ch)
 
-    # 4. Build Diff-Scoped & Section-Sliced Payloads
+    # 4. Build Diff-Scoped, Pre-Categorized & Section-Sliced Payloads
     slices_meta: dict[str, dict[str, Any]] = {}
     if emit_slices_dir is not None:
         emit_slices_dir.mkdir(parents=True, exist_ok=True)
 
     candidate_pool = active_sections if diff_scoped else sections
-    # Always include preamble/title section (index 0) for document framing if small
     preamble_sec = sections[0] if sections and sections[0]["byte_len"] <= 2048 else None
 
     for ch in ALL_KEY2_CHANNELS:
@@ -1367,20 +2139,22 @@ def plan_channels_and_slices(
             if preamble_sec is not None and all(s["index"] != 0 for s in chosen_secs):
                 chosen_secs = [preamble_sec, *chosen_secs]
 
-        header_lines = [
+        meta_bullets = [f"- Included sections: `{len(chosen_secs)}/{len(sections)}`"]
+        if ch == "SYNC" and git_ctx["changed_files"]:
+            meta_bullets.append(f"- Modified repository files: `{', '.join(git_ctx['changed_files'][:20])}`")
+
+        header_blocks = [
             f"<!-- TRIP-SITTER SECTION SLICE | channel={ch} | target={rel_doc} | model_tier={CHANNEL_MODEL_TIERS[ch]['tier']} -->",
             f"# Scoped Audit Slice for `{ch}` (`{rel_doc}`)",
-            f"- Included sections: `{len(chosen_secs)}/{len(sections)}`",
+            "\n".join(meta_bullets),
         ]
-        if ch == "SYNC" and git_ctx["changed_files"]:
-            header_lines.append(f"- Modified repository files: `{', '.join(git_ctx['changed_files'][:20])}`")
-        header_lines.append("")
-
+        queue_blocks = _format_channel_node_queue(ch, typed_nodes)
         body_blocks = [
             f"<!-- lines {s['start_line']}-{s['end_line']} | sha256={s['sha256'][:12]} -->\n{s['content']}"
             for s in chosen_secs
         ]
-        slice_text = "\n\n".join(header_lines) + ("\n\n".join(body_blocks) if body_blocks else "(No relevant sections matched.)") + "\n"
+        all_blocks = header_blocks + queue_blocks + (body_blocks if body_blocks else ["(No relevant sections matched.)"])
+        slice_text = "\n\n".join(all_blocks) + "\n"
         slice_bytes = len(slice_text.encode("utf-8"))
         savings_pct = round(max(0.0, (1.0 - (min(slice_bytes, total_bytes) / total_bytes)) * 100.0), 1) if total_bytes else 0.0
 
@@ -1389,6 +2163,7 @@ def plan_channels_and_slices(
             "included_sections": [s["heading"] for s in chosen_secs],
             "section_count": len(chosen_secs),
             "total_sections": len(sections),
+            "pre_extracted_nodes": node_counts.get(ch, 0),
             "slice_bytes": slice_bytes,
             "full_doc_bytes": total_bytes,
             "context_reduction_pct": savings_pct,
@@ -1411,6 +2186,7 @@ def plan_channels_and_slices(
         "decisions": decisions,
         "section_count": len(sections),
         "section_hashes": section_hashes,
+        "node_counts": node_counts,
         "slices": slices_meta,
     }
 
@@ -1433,7 +2209,7 @@ def _resolve_cli_path(raw: Path, repo_root: Path, *, must_exist: bool = True) ->
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Trip Sitter Key 1 Deterministic Grounding Gate, Channel Router & SHA-256 Ledger"
+        description="Trip Sitter Key 1 Deterministic Grounding Gate, AST Claim Categorizer & SHA-256 Ledger"
     )
     parser.add_argument(
         "--repo-root",
@@ -1445,19 +2221,39 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--audit-doc", type=Path, help="Run Key 1 deterministic audit on a doc.")
     parser.add_argument(
         "--abort-on-key1-fail",
+        dest="abort_on_key1_fail",
         action="store_true",
+        default=False,
         help="Short-circuit immediately if Key 1 fails, marking all Key 2 channels SKIPPED_KEY1_FAIL (0 LLM tokens).",
+    )
+    parser.add_argument(
+        "--no-abort-on-key1-fail",
+        dest="abort_on_key1_fail",
+        action="store_false",
+        help="Continue computing Key 2 routing/slices even if Key 1 reports deterministic findings.",
+    )
+    parser.add_argument(
+        "--extract-nodes",
+        action="store_true",
+        help="Emit tree-sitter-style typed claim categories (QUANT, PROOF, DOCS, OPS, SYNC) and Python AST surfaces.",
+    )
+    parser.add_argument(
+        "--standard",
+        type=Path,
+        action="append",
+        default=[],
+        help="Repeatable path to a standard or domain pack Markdown file indexed during Key 1 node extraction.",
     )
     parser.add_argument(
         "--plan-channels",
         action="store_true",
-        help="Compute deterministic Key 2 channel routing, model tiers, and per-section SHA-256 hashes.",
+        help="Compute deterministic Key 2 channel routing, model tiers, node counts, and per-section SHA-256 hashes.",
     )
     parser.add_argument(
         "--emit-slices",
         type=Path,
         default=None,
-        help="Write section-sliced Markdown inputs (slice__<channel>.md) for required Key 2 channels into DIR.",
+        help="Write pre-categorized, section-sliced Markdown inputs (slice__<channel>.md) into DIR.",
     )
     parser.add_argument(
         "--failed-only",
@@ -1509,12 +2305,22 @@ def main(argv: list[str] | None = None) -> int:
         result = validate_strict(repo_root)
     elif args.audit_doc:
         target = _resolve_cli_path(args.audit_doc, repo_root, must_exist=True)
+        resolved_standards = [
+            _resolve_cli_path(sp, repo_root, must_exist=True) for sp in (args.standard or [])
+        ]
         result = audit_document(
             target,
             repo_root,
             args.max_paragraph_words,
             ignore_globs=args.ignore_glob,
         )
+        if args.extract_nodes:
+            result["typed_nodes"] = extract_typed_nodes(
+                target,
+                repo_root,
+                standard_paths=resolved_standards,
+                ignore_globs=args.ignore_glob,
+            )
         want_routing = bool(
             args.abort_on_key1_fail
             or args.plan_channels
@@ -1542,6 +2348,8 @@ def main(argv: list[str] | None = None) -> int:
                 failed_only=bool(args.failed_only),
                 runs_ledger_path=runs_ledger,
                 emit_slices_dir=slices_dir,
+                standard_paths=resolved_standards,
+                ignore_globs=args.ignore_glob,
             )
     elif args.seal_block:
         if not args.ledger or not args.doc or not args.summary:
@@ -1565,6 +2373,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {key}: {result[key]}")
         for item in result.get("errors", []) + result.get("findings", []):
             print(f"  [FAIL] {item}")
+        tnodes = result.get("typed_nodes")
+        if isinstance(tnodes, dict):
+            print(f"  typed_node_counts: {tnodes.get('node_counts')}")
         plan = result.get("routing_plan")
         if isinstance(plan, dict):
             print(f"  key2_gate: {plan['key2_gate_status']}")
@@ -1574,7 +2385,7 @@ def main(argv: list[str] | None = None) -> int:
                 dec = plan["decisions"][ch]
                 sl = plan.get("slices", {}).get(ch, {})
                 sec_info = (
-                    f" | sections={sl.get('section_count')}/{sl.get('total_sections')} ({sl.get('slice_bytes')} B)"
+                    f" | nodes={sl.get('pre_extracted_nodes', 0)} | sections={sl.get('section_count')}/{sl.get('total_sections')} ({sl.get('slice_bytes')} B)"
                     if sl
                     else ""
                 )

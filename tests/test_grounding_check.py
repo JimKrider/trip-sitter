@@ -391,6 +391,121 @@ class TestGroundingCheck(unittest.TestCase):
             good = gc.validate_strict(root)
             self.assertTrue(good["ok"], f"Expected quoted YAML value to pass: {good['errors']}")
 
+    def test_ast_cli_flag_and_symbol_verification(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _scaffold_minimal_plugin(root)
+            (root / "scripts").mkdir(parents=True, exist_ok=True)
+            (root / "scripts" / "worker.py").write_text(
+                "import argparse\n\n"
+                "BATCH_LIMIT = 500\n\n"
+                "def reconcile_invoices(dry_run: bool = False) -> int:\n"
+                "    return 0\n\n"
+                "def main() -> None:\n"
+                "    p = argparse.ArgumentParser()\n"
+                "    p.add_argument('--dry-run', action='store_true')\n"
+                "    p.add_argument('--batch-size', type=int, default=BATCH_LIMIT)\n"
+                "    p.parse_args()\n",
+                encoding="utf-8",
+            )
+            bad_spec = root / "bad_cli.md"
+            bad_spec.write_text(
+                "# Worker Spec\n\n"
+                "Invoke `python3 scripts/worker.py --dry-run --verify-sync` and call "
+                "`scripts/worker.py::missing_handler`.\n",
+                encoding="utf-8",
+            )
+            bad_res = gc.audit_document(bad_spec, root)
+            self.assertFalse(bad_res["ok"])
+            joined = "\n".join(bad_res["findings"])
+            self.assertIn("UNKNOWN_CLI_FLAG", joined)
+            self.assertIn("--verify-sync", joined)
+            self.assertIn("MISSING_SYMBOL", joined)
+            self.assertIn("missing_handler", joined)
+
+            good_spec = root / "good_cli.md"
+            good_spec.write_text(
+                "# Worker Spec\n\n"
+                "Invoke `python3 scripts/worker.py --dry-run --batch-size 100` and call "
+                "`scripts/worker.py::reconcile_invoices`.\n\n"
+                "```bash\n"
+                "python3 scripts/worker.py \\\n"
+                "  --dry-run\n"
+                "```\n",
+                encoding="utf-8",
+            )
+            good_res = gc.audit_document(good_spec, root)
+            self.assertTrue(good_res["ok"], f"Expected valid AST CLI/symbol pass, got: {good_res['findings']}")
+
+    def test_extract_typed_nodes_and_cross_section_quant_queue(self) -> None:
+        fixture_path = REPO_ROOT / "examples" / "flawed_system_spec.md"
+        pack_path = REPO_ROOT / "resources" / "standards" / "packs" / "finance-crypto.md"
+        nodes = gc.extract_typed_nodes(fixture_path, REPO_ROOT, standard_paths=[pack_path])
+        cats = nodes["categories"]
+        self.assertGreaterEqual(nodes["node_counts"]["QUANT"], 10)
+        self.assertTrue(
+            any("100 - (145 / 300) = 99.52%" in e["expr"] for e in cats["QUANT"]["equations_and_bounds"])
+        )
+        unexpanded = {a["token"] for a in cats["DOCS"]["acronyms"] if not a["expanded"]}
+        self.assertIn("Q-BILL", unexpanded)
+        self.assertIn("RDX-4", unexpanded)
+        neg = cats["OPS"]["negative_space_flags"]
+        self.assertTrue(neg["has_infra_or_deploy_surface"])
+        self.assertTrue(neg["has_auth_surface"])
+        self.assertFalse(neg["has_explicit_lock_primitive"])
+        self.assertFalse(neg["has_actionable_rollback_signal"])
+
+        # Verify global QUANT equation index surfaces inside slice__quant.md even across headings
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _scaffold_minimal_plugin(root)
+            cross_doc = root / "cross_heading.md"
+            cross_doc.write_text(
+                "# Pipeline Spec\n\n"
+                "## Overview\n\n"
+                "Global constant `BATCH_CAP = 500` governs worker flushes.\n\n"
+                "## Throughput Table\n\n"
+                "| Stage | Rate |\n"
+                "| :--- | :---: |\n"
+                "| Ingest | 50ms |\n",
+                encoding="utf-8",
+            )
+            sdir = root / ".tripsitter" / "slices"
+            gc.plan_channels_and_slices(cross_doc, root, key1_ok=True, emit_slices_dir=sdir)
+            q_slice = (sdir / "slice__quant.md").read_text(encoding="utf-8")
+            self.assertIn("## Key 1 Pre-Parsed `QUANT` Node Queue", q_slice)
+            self.assertIn("BATCH_CAP = 500", q_slice)
+
+    def test_extract_nodes_cli_json_and_no_abort_flag(self) -> None:
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sdir = Path(tmp) / "slices"
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = gc.main(
+                    [
+                        "--repo-root",
+                        str(REPO_ROOT),
+                        "--audit-doc",
+                        "examples/flawed_system_spec.md",
+                        "--extract-nodes",
+                        "--plan-channels",
+                        "--no-abort-on-key1-fail",
+                        "--emit-slices",
+                        str(sdir),
+                        "--json",
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            payload = json.loads(buf.getvalue())
+            self.assertIn("typed_nodes", payload)
+            self.assertIn("QUANT", payload["typed_nodes"]["categories"])
+            self.assertTrue((sdir / "slice__quant.md").is_file())
+            self.assertTrue((sdir / "slice__ops.md").is_file())
+            self.assertIn("3. Architecture & Operational Notes", (sdir / "slice__sync.md").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

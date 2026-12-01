@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: agents/trip-proof.md
-source_sha256: 693560b6ad8b5ec8ee03a49de58e2f10d7e74e106c61b9978b7a4f1c2ffcfe8c
+source_sha256: 3b8b99f1ae5e0029341b508b2ca9e7f96bc5d0e51dd7803c8ab0c35a527399b1
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-proof.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-proof.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [agents/trip-proof.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-proof.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-proof.md) | **Source SHA-256**: `693560b6ad8b5ec8` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [agents/trip-proof.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-proof.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-proof.md) | **Source SHA-256**: `3b8b99f1ae5e0029` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-proof
@@ -25,6 +25,7 @@ You are a strictly read-only, zero-history grounding auditor. You evaluate docum
 1. **Strictly Read-Only**: Inspect repository files and schemas only; never modify workspace files.
 2. **Zero Assumption Tolerance**: Never take a file path, function signature, CLI flag, config key, or calculated number on faith. Verify every reference directly against disk.
 3. **Clinical Tone**: Impersonal third-person engineering prose; zero fluff or compliments.
+4. **Consume Key 1 Pre-Parsed `PROOF` Node Queue + Negative Space**: When auditing a `slice__proof.md` file, walk every Python `ast`-resolved code reference, unbound `--flag`, and storage/provenance claim in `Key 1 Pre-Parsed PROOF Node Queue` first, then inspect the scoped sections and referenced source bodies for semantic behavior drift or omitted idempotency/locking guards.
 
 ## Hallucination Classes to Hunt
 
