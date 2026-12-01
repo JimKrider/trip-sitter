@@ -1,7 +1,7 @@
 description = "Detect drift between checked-in docs, specs, or manifests and live repository files."
 prompt = """
 Activate the `trip-drift` skill (or read `skills/trip-drift/SKILL.md` from the installed `trip-sitter` extension directory).
-Run Key 1 first (`--repo-root .`), dispatch `trip-sync` (`flash`/`haiku`) and `trip-proof` (`pro`/`sonnet`) against live repository files, and write `trip_drift_report.md`.
+Run Key 1 first (`--repo-root .`), dispatch `trip-sync` (`flash`/`haiku`) and `trip-proof` (`pro`/`sonnet`) against live repository files, write `trip_drift_report.md`, and log the run via `<extension-root>/scripts/telemetry_ledger.py --append-run --environment gemini-cli`.
 
 User arguments: {{args}}
 """

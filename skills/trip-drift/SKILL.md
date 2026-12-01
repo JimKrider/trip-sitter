@@ -35,3 +35,16 @@ Delegate to [trip-sitter](../../agents/trip-sitter.md) with `Mode: DRIFT` (or in
 
 ### Step 3: Write `trip_drift_report.md` & Handoff
 Write all findings into `trip_drift_report.md` grouped by `BLOCKER` (broken contract or missing file), `MAJOR` (stale count, outdated CLI flag, or missing CI hook), and `NIT` (minor doc polish). Include the Git `HEAD` SHA and exact remediation commands.
+
+### Step 4: Log Drift Audit Run
+Record every `/trip-drift` audit in `.tripsitter/runs.jsonl` (and automatically stream to your linked Google Sheet when enabled in `--show-config`):
+
+```bash
+python3 <plugin-root>/scripts/telemetry_ledger.py --append-run \
+  --repo-root <target-repo> --target README.md \
+  --verdict "<GROUNDED -- TWO-KEY GO|DRIFTING -- REVISE|HALLUCINATING -- NO-GO>" \
+  --key1-status "<GO|NO-GO>" --channels-reported "2/2 Drift Panel (PROOF,SYNC)" \
+  --blockers <N> --majors <N> --nits <N> \
+  --environment "<antigravity|gemini-cli|local|cloud|ci>" \
+  --report-file trip_drift_report.md
+```

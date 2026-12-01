@@ -14,9 +14,9 @@ python3 scripts/sync_gemini_bundle.py --build --verify
 # 2. Run Key 1 strict manifest, byte-budget, link, and hygiene gate:
 python3 scripts/grounding_check.py --strict
 
-# 3. Audit modified Markdown documentation or standards:
+# 3. Audit modified Markdown documentation or standards (including AST CLI/symbol & node checks):
 python3 scripts/grounding_check.py --audit-doc README.md
-python3 scripts/grounding_check.py --audit-doc docs/ARCHITECTURE.md
+python3 scripts/grounding_check.py --audit-doc docs/ARCHITECTURE.md --extract-nodes --plan-channels
 
 # 4. Run the full unit, sync, telemetry, and ledger tamper-detection test suite:
 python3 -m unittest discover -s tests -v
@@ -24,6 +24,6 @@ python3 -m unittest discover -s tests -v
 
 ## Contribution Guidelines
 
-- **Promote Recurring Catches to Key 1**: Whenever a blind review catches a mechanical defect (regex, schema, file path, byte cap, or hash check), add a deterministic rule in [scripts/grounding_check.py](scripts/grounding_check.py) and a unit test in [tests/test_grounding_check.py](tests/test_grounding_check.py).
-- **Keep Core Channels Orthogonal**: Specialized domain rules belong in optional packs under `resources/standards/packs/` rather than bloating the 5 core `agents/trip-*.md` prompts.
+- **Promote Recurring Catches to Key 1**: Whenever a blind review catches a mechanical defect (Python `ast` CLI flags/symbols, regex, schema, file path, byte cap, or hash check), add a deterministic rule in [scripts/grounding_check.py](scripts/grounding_check.py) and a unit test in [tests/test_grounding_check.py](tests/test_grounding_check.py).
+- **Keep Core Channels Orthogonal**: Specialized domain rules and custom token patterns belong in optional packs under `resources/standards/packs/` rather than bloating the 5 core `agents/trip-*.md` prompts.
 - **Zero Secrets or Local Paths**: Never commit `.tripsitter/`, `.tripsitter.json`, `.env`, hardcoded Google Sheet or Apps Script Web App IDs, `/Users/` or `/home/` workstation paths, or Unicode emojis.

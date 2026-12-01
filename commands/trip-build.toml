@@ -1,7 +1,7 @@
 description = "Partition a Two-Key approved plan into 0%-overlap Git worktree slices and verify each slice deterministically."
 prompt = """
 Activate the `trip-build` skill (or read `skills/trip-build/SKILL.md` from the installed `trip-sitter` extension directory).
-Enforce 0% file overlap across slices, route boilerplate/doc slices and `trip-sync` to fast `flash`/`haiku` and logic slices + `trip-proof` to `pro`/`sonnet`, and run deterministic tests before merge.
+Enforce 0% file overlap across slices, route boilerplate/doc slices and `trip-sync` to fast `flash`/`haiku` and logic slices + `trip-proof` to `pro`/`sonnet`, run deterministic tests before merge, and log the final merge-gate run via `<extension-root>/scripts/telemetry_ledger.py --append-run --environment gemini-cli`.
 
 User arguments: {{args}}
 """

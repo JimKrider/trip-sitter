@@ -3,16 +3,16 @@ body:
   - type: markdown
     attributes:
       value: |
-        Propose a new Key 1 deterministic check, blind channel rule, optional domain pack (`resources/standards/packs/`), or telemetry integration.
+        Propose a new Key 1 deterministic/AST check, typed category node rule, blind channel rule, optional domain pack (`resources/standards/packs/`), or telemetry integration.
   - type: dropdown
     id: area
     attributes:
       label: Component Area
       options:
-        - "Key 1 Deterministic Gate (scripts/grounding_check.py)"
+        - "Key 1 Deterministic Gate & AST Categorizer (scripts/grounding_check.py)"
         - "Key 2 Blind Channels (QUANT / PROOF / DOCS / OPS / SYNC)"
         - "Optional Domain Pack (resources/standards/packs/)"
-        - "Gemini CLI Extension & Zero-MCP Sync (gemini-extension.json / gemini-sync/)"
+        - "Agent Integrations (Claude Code / Cursor / Antigravity / Gemini CLI / gemini-sync/)"
         - "Telemetry & Spreadsheet Linking (scripts/telemetry_ledger.py)"
         - "Eval Suite & Calibration (evals/)"
     validations:

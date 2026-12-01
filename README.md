@@ -132,8 +132,10 @@ Clone `JimKrider/trip-sitter` alongside your project (or add it as a Git submodu
 git clone https://github.com/JimKrider/trip-sitter.git ~/.local/share/trip-sitter
 # Optional for Claude Code custom subagents (includes haiku/sonnet model tiers):
 mkdir -p .claude/agents && cp ~/.local/share/trip-sitter/agents/*.md .claude/agents/
+# Pull upstream updates later:
+git -C ~/.local/share/trip-sitter pull
 ```
-Point your agent at `~/.local/share/trip-sitter/skills/trip-check/SKILL.md` (and `scripts/grounding_check.py --audit-doc <spec> --abort-on-key1-fail --plan-channels --emit-slices .tripsitter/slices`) to run Key 1 fail-fast + routed, section-sliced read-only subagents.
+Point your agent at `~/.local/share/trip-sitter/skills/trip-check/SKILL.md` (and `scripts/grounding_check.py --audit-doc <spec> --abort-on-key1-fail --plan-channels --emit-slices .tripsitter/slices --log-run`) to run Key 1 fail-fast + AST-categorized, section-sliced read-only subagents.
 
 #### Antigravity Cloud / Remote Projects
 Trip Sitter ships `.agents/skills.json`, `.agents/agents.json`, and an auto-synced `.agents/skills/*/SKILL.md` mirror at the repo root for native [Google Antigravity](https://antigravity.google.com) Cloud discovery:
@@ -144,6 +146,8 @@ Trip Sitter ships `.agents/skills.json`, `.agents/agents.json`, and an auto-sync
 #### Antigravity CLI (`agy`) & App (Local)
 ```bash
 agy plugin install https://github.com/JimKrider/trip-sitter
+# Or pull updates into an existing local plugin checkout:
+git -C ~/.gemini/config/plugins/trip-sitter pull
 ```
 
 #### Gemini CLI Extension
@@ -186,7 +190,8 @@ Then execute these steps cleanly and verify each one:
    agy plugin install, gemini extensions install, Cloud Remote Project GitHub
    resource, or gemini-sync/ bundle), preserving agents/*.md model_tier routing
    (fast flash/haiku for DOCS, SYNC & /trip-map scouts; pro/sonnet for QUANT,
-   PROOF & OPS) and Key 1 --abort-on-key1-fail --plan-channels --emit-slices.
+   PROOF & OPS) and Key 1 --abort-on-key1-fail --plan-channels --emit-slices
+   --log-run (including Python ast CLI/symbol checks and typed node queues).
 2. Add .env, .env.*, .tripsitter/, .tripsitter.json, trip_check_report.md,
    trip_drift_report.md, concepts_brief.md, and design_spec.md to my working
    repo's .gitignore; create .tripsitterignore if my docs cite untracked
@@ -212,12 +217,12 @@ Then execute these steps cleanly and verify each one:
      IDs, webhook URLs, or secrets).
 ```
 
-### Run Key 1 & Seal SHA-256 Ledger Blocks Locally
+### Run Key 1, Log Standalone Audits & Seal SHA-256 Ledger Blocks Locally
 Invoke scripts from a clone (or `~/.gemini/config/plugins/trip-sitter/scripts/` for `agy` / `~/.gemini/extensions/trip-sitter/scripts/` for `gemini` CLI):
 ```bash
-# Audit any Markdown spec or doc deterministically (--repo-root defaults to cwd):
+# Audit any Markdown spec or doc deterministically and log to .tripsitter/runs.jsonl (+ Sheet):
 python3 scripts/grounding_check.py \
-  --audit-doc docs/ARCHITECTURE.md --ignore-glob "tmp/*"
+  --audit-doc docs/ARCHITECTURE.md --ignore-glob "tmp/*" --log-run
 
 # Seal a resolved decision into a SHA-256 hash-chained ledger and verify it:
 python3 scripts/grounding_check.py --seal-block \

@@ -31,4 +31,5 @@ Delegate to [trip-builder](../../../agents/trip-builder.md) to map every file cr
 ### Step 4: Sequential Merge, Cleanup & Final Tiered Parity Audit
 1. Merge verified slices sequentially into the target branch, then remove worktrees (`git worktree remove` + `git worktree prune`) and delete temporary slice branches.
 2. Dispatch read-only [trip-proof](../../../agents/trip-proof.md) (`pro` / `sonnet`) and [trip-sync](../../../agents/trip-sync.md) (`flash` / `haiku`) over the final merged repository to confirm zero broken references, zero manifest mismatches, and zero cross-surface drift.
-3. Deliver a concise execution summary listing merged slices, exact test commands run, and final `PROOF` / `SYNC` verification status.
+3. Log the final merge-gate verification via `python3 <plugin-root>/scripts/telemetry_ledger.py --append-run --repo-root <target-repo> --target <PlanFile> --verdict "<GROUNDED -- TWO-KEY GO|DRIFTING -- REVISE|HALLUCINATING -- NO-GO>" --key1-status "<GO|NO-GO>" --channels-reported "2/2 Merge Gate (PROOF,SYNC)" --blockers <N> --majors <N> --nits <N> --environment "<antigravity|gemini-cli|local|cloud|ci>"`.
+4. Deliver a concise execution summary listing merged slices, exact test commands run, and final `PROOF` / `SYNC` verification status.

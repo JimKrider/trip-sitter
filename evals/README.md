@@ -4,12 +4,12 @@ Use this suite to measure **Recall** (share of planted defects caught) and **Blo
 
 Sanitized aggregate production telemetry across `35` real `/trip-check` runs (`24` unique specs, `121` deduplicated `BLOCKER` catches as of `2026-11-30T18:00:43Z`) is checked in at [production_telemetry_summary.json](production_telemetry_summary.json).
 
-## 1. Score Deterministic Key 1 & Reference Key 2 Benchmark (Zero LLM Tokens)
+## 1. Score Deterministic Key 1, Typed Node Queues & Reference Key 2 Benchmark (Zero LLM Tokens)
 
 ```bash
-# Run Key 1 parser directly against the intentionally sabotaged fixture:
+# Run Key 1 parser + tree-sitter-style typed node extractor against the sabotaged fixture:
 python3 scripts/grounding_check.py \
-  --audit-doc examples/flawed_system_spec.md --repo-root . --json
+  --audit-doc examples/flawed_system_spec.md --repo-root . --extract-nodes --json
 
 # Score both Key 1 (5/5) and section-scoped Key 2 (6/6 Blockers, 2/2 Majors, 0% FDR)
 # against evals/planted_hallucinations.json:
@@ -17,7 +17,7 @@ python3 scripts/telemetry_ledger.py --score-eval \
   --report-file examples/sample_trip_check_report.md --json
 ```
 
-Expected Key 1 outcome: exit code `1` (`KEY 1: HALLUCINATION RISK / NO-GO`) detecting all **5** planted Key 1 defects (`STUB` for `TBD`, `MISSING_PATH` for "pipelines/meter_billing_v2.py" and "scripts/meter_billing_v2.py", `PROSE_WALL` over the 120-word paragraph cap, and `DUAL_PACKED_CELL` for `145ms / 99.95%`) listed in [planted_hallucinations.json](planted_hallucinations.json).
+Expected Key 1 outcome: exit code `1` (`KEY 1: HALLUCINATION RISK / NO-GO`) detecting all **5** planted Key 1 defects (`STUB` for `TBD`, `MISSING_PATH` for "pipelines/meter_billing_v2.py" and "scripts/meter_billing_v2.py", `PROSE_WALL` over the 120-word paragraph cap, and `DUAL_PACKED_CELL` for `145ms / 99.95%`) listed in [planted_hallucinations.json](planted_hallucinations.json), plus extracting `QUANT`, `PROOF`, `DOCS`, `OPS`, and `SYNC` node queues.
 
 ## 2. Run Full Key 2 Blind Recall Test & Stream to Google Sheets
 
@@ -46,7 +46,7 @@ python3 scripts/telemetry_ledger.py --append-eval \
 
 ## 4. Deterministic Promotion Rule
 
-Whenever a real-world audit uncovers an escaped hallucination that can be checked mechanically (regex, schema, file path, byte ceiling, or hash verification):
+Whenever a real-world audit uncovers an escaped hallucination that can be checked mechanically (Python `ast` symbols/flags, regex, schema, file path, byte ceiling, or hash verification):
 1. Promote that rule into [grounding_check.py](../scripts/grounding_check.py) and add a regression test in [test_grounding_check.py](../tests/test_grounding_check.py).
 2. Whenever editing any synced source (`GEMINI.md`, `docs/ARCHITECTURE.md`, `agents/*.md`, `skills/*/SKILL.md`, or `resources/standards/**/*.md`), regenerate `.agents/skills/` and `gemini-sync/` before committing:
 

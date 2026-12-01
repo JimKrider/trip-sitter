@@ -2286,6 +2286,17 @@ def main(argv: list[str] | None = None) -> int:
         default=[],
         help="Repeatable glob pattern for untracked runtime file paths ignored in --audit-doc mode.",
     )
+    parser.add_argument(
+        "--log-run",
+        action="store_true",
+        help="Log standalone Key 1 runs and Key 1 fail-fast aborts via telemetry_ledger.py (.tripsitter/runs.jsonl + linked Sheet).",
+    )
+    parser.add_argument(
+        "--environment",
+        type=str,
+        default="local",
+        help="Execution environment label for --log-run (e.g., local, antigravity, gemini-cli, cloud, ci).",
+    )
     parser.add_argument("--seal-block", action="store_true", help="Seal a new hash-chained block.")
     parser.add_argument("--ledger", type=Path, help="Path to GROUNDING_LEDGER.md.")
     parser.add_argument("--doc", type=Path, help="Document path for --seal-block.")
@@ -2321,22 +2332,22 @@ def main(argv: list[str] | None = None) -> int:
                 standard_paths=resolved_standards,
                 ignore_globs=args.ignore_glob,
             )
-        want_routing = bool(
-            args.abort_on_key1_fail
-            or args.plan_channels
+        has_key2_dispatch_plan = bool(
+            args.plan_channels
             or args.emit_slices is not None
             or args.failed_only
             or args.diff_base
+        )
+        want_routing = bool(args.abort_on_key1_fail or has_key2_dispatch_plan)
+        runs_ledger = (
+            _resolve_cli_path(args.runs_ledger, repo_root, must_exist=False)
+            if args.runs_ledger is not None
+            else None
         )
         if want_routing:
             slices_dir = (
                 _resolve_cli_path(args.emit_slices, repo_root, must_exist=False)
                 if args.emit_slices is not None
-                else None
-            )
-            runs_ledger = (
-                _resolve_cli_path(args.runs_ledger, repo_root, must_exist=False)
-                if args.runs_ledger is not None
                 else None
             )
             result["routing_plan"] = plan_channels_and_slices(
@@ -2351,6 +2362,82 @@ def main(argv: list[str] | None = None) -> int:
                 standard_paths=resolved_standards,
                 ignore_globs=args.ignore_glob,
             )
+        if args.log_run:
+            if has_key2_dispatch_plan and result["ok"]:
+                result["telemetry"] = {
+                    "logged": False,
+                    "deferred_to_key2": True,
+                    "reason": "Key 1 passed; log unified Two-Key run after Key 2 channels finish.",
+                }
+            else:
+                scripts_dir = Path(__file__).resolve().parent
+                if str(scripts_dir) not in sys.path:
+                    sys.path.insert(0, str(scripts_dir))
+                import telemetry_ledger as tl  # noqa: PLC0415
+
+                cfg = tl.resolve_telemetry_config(repo_root=repo_root)
+                ledger_file = runs_ledger or Path(cfg["jsonl_ledger"])
+                findings_list = result.get("findings", [])
+                k1_ok = bool(result["ok"])
+                first_finding = findings_list[0][:140] if findings_list else "Key 1 clean"
+                ch_rows: list[dict[str, Any]] = [
+                    {
+                        "channel": "KEY 1",
+                        "status": "GO" if k1_ok else "NO-GO",
+                        "blockers": 0 if k1_ok else len(findings_list),
+                        "majors": 0,
+                        "nits": 0,
+                        "key_finding": first_finding,
+                    }
+                ]
+                plan_obj = result.get("routing_plan") or {}
+                if plan_obj.get("aborted_on_key1_fail"):
+                    for ch_name in ALL_KEY2_CHANNELS:
+                        ch_rows.append(
+                            {
+                                "channel": ch_name,
+                                "status": "SKIPPED_KEY1_FAIL",
+                                "blockers": 0,
+                                "majors": 0,
+                                "nits": 0,
+                                "key_finding": "Aborted on Key 1 NO-GO (0 LLM tokens)",
+                            }
+                        )
+                    ch_reported = "0/5 (SKIPPED_KEY1_FAIL)"
+                    verdict_str = "HALLUCINATING -- NO-GO"
+                    notes_str = f"Key 1 fail-fast abort ({len(findings_list)} findings): {first_finding}"
+                elif not k1_ok:
+                    ch_reported = "Key 1 NO-GO (standalone)"
+                    verdict_str = "HALLUCINATING -- NO-GO"
+                    notes_str = f"Standalone Key 1 NO-GO ({len(findings_list)} findings): {first_finding}"
+                else:
+                    ch_reported = "Key 1 GO (Key 2 not dispatched)"
+                    verdict_str = "DRIFTING -- REVISE"
+                    notes_str = "Standalone Key 1 deterministic check passed (Key 2 blind panel not run)."
+
+                rec = tl.append_run(
+                    repo_root=repo_root,
+                    ledger_path=ledger_file,
+                    target_doc=str(result["doc_path"]),
+                    final_verdict=verdict_str,
+                    key1_status="GO" if k1_ok else "NO-GO",
+                    blockers=0,
+                    majors=0,
+                    nits=0,
+                    channels_reported=ch_reported,
+                    environment=args.environment,
+                    doc_sha256=str(result["doc_sha256"]),
+                    summary_notes=notes_str,
+                    channels=ch_rows,
+                    sync_sheet=bool(cfg["enabled"] and cfg["auto_sync_sheet"]),
+                    sheet_id=str(cfg.get("sheet_id") or ""),
+                    webhook_url=str(cfg.get("webhook_url") or ""),
+                )
+                result["telemetry"] = {
+                    "logged": True,
+                    "run_id": rec["run_id"],
+                    "sheet_sync_status": rec["sheet_sync_status"],
+                }
     elif args.seal_block:
         if not args.ledger or not args.doc or not args.summary:
             parser.error("--seal-block requires --ledger, --doc, and --summary")
@@ -2390,6 +2477,9 @@ def main(argv: list[str] | None = None) -> int:
                     else ""
                 )
                 print(f"    - {ch:5s} [{dec['tier']:9s}]: {dec['status']}{sec_info} -- {dec['reason']}")
+        tel = result.get("telemetry")
+        if isinstance(tel, dict) and tel.get("logged"):
+            print(f"  telemetry_run_id: {tel['run_id']} ({tel['sheet_sync_status']})")
         if result.get("mode") == "strict" and result["ok"]:
             stats = result["stats"]
             print(

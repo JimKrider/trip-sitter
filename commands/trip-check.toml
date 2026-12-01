@@ -1,8 +1,8 @@
 description = "Run Trip Sitter Two-Key hallucination and grounding audit (Key 1 fail-fast + AST claim categorizer + section slicer + Key 2 blind tiered channels)."
 prompt = """
 Activate the `trip-check` skill (or read `skills/trip-check/SKILL.md` from the installed `trip-sitter` extension directory).
-1. Run Key 1 deterministic fail-fast + Python `ast` symbol/flag check + `tree-sitter`-style claim categorization + section slicing first: `python3 <extension-root>/scripts/grounding_check.py --audit-doc <target> --repo-root . --abort-on-key1-fail --plan-channels --emit-slices .tripsitter/slices --json` (add `--recheck` on Pass 2+, `--diff-base <ref>`, or `--standard <pack.md>` when requested).
-2. If Key 1 exits non-zero (`aborted_on_key1_fail: true`), stop immediately (`0` LLM tokens), mark Key 2 `SKIPPED_KEY1_FAIL`, and write `trip_check_report.md`.
+1. Run Key 1 deterministic fail-fast + Python `ast` symbol/flag check + `tree-sitter`-style claim categorization + section slicing first: `python3 <extension-root>/scripts/grounding_check.py --audit-doc <target> --repo-root . --abort-on-key1-fail --plan-channels --emit-slices .tripsitter/slices --log-run --environment gemini-cli --json` (add `--recheck` on Pass 2+, `--diff-base <ref>`, or `--standard <pack.md>` when requested).
+2. If Key 1 exits non-zero (`aborted_on_key1_fail: true`), `--log-run` has already logged the `SKIPPED_KEY1_FAIL` run; stop immediately (`0` LLM tokens), mark Key 2 `SKIPPED_KEY1_FAIL`, and write `trip_check_report.md`.
 3. Otherwise dispatch only the required Key 2 blind channels against their pre-categorized `.tripsitter/slices/slice__<channel>.md` slices using tiered models (`flash`/`haiku` for `DOCS`+`SYNC`, `pro`/`sonnet` for `QUANT`+`PROOF`+`OPS`) and strict `NOT_RUN` honesty rules, verifying both Key 1's pre-parsed node queue and negative-space architectural omissions.
 4. Write `trip_check_report.md`, log the run to `.tripsitter/runs.jsonl` (and linked Sheet if enabled in `--show-config`) via `telemetry_ledger.py --append-run --environment gemini-cli`, and reply concisely with the Two-Key Verdict.
 

@@ -3,17 +3,17 @@ body:
   - type: markdown
     attributes:
       value: |
-        Ask a question about installing Trip Sitter in Antigravity Cloud or local projects, Gemini CLI, Gemini Gems / NotebookLM (`gemini-sync/`), writing `.tripsitterignore`, linking a telemetry spreadsheet or webhook, or authoring domain packs.
+        Ask a question about installing Trip Sitter in Claude Code, Cursor, Antigravity (Cloud or local), Gemini CLI, or Gemini Gems / NotebookLM (`gemini-sync/`), writing `.tripsitterignore`, linking a telemetry spreadsheet or webhook, or authoring domain packs.
   - type: dropdown
     id: topic
     attributes:
       label: Topic
       options:
-        - "Cloud Remote Project Setup"
-        - "Local Installation & Slash Commands"
+        - "Claude Code / Cursor / Generic Agent Setup"
+        - "Antigravity Cloud Remote Project & Local Plugin Setup"
         - "Gemini CLI Extension & Zero-MCP Sync (Gems / NotebookLM / Drive)"
-        - "Key 1 Grounding Check & .tripsitterignore"
-        - "Optional Telemetry & Linked Google Sheet / Webhook"
+        - "Key 1 AST Grounding, Typed Nodes & .tripsitterignore"
+        - "Telemetry Logging & Linked Google Sheet / Webhook"
         - "Domain Packs & Custom Channels"
     validations:
       required: true

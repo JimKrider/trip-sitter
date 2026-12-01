@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: skills/trip-build/SKILL.md
-source_sha256: ddf2d22bb4fe51875661f35451b42bb8e65826ba1f5fd453daa5530657522f45
+source_sha256: e89e0a6fd097c98414737e1deffb353b6863d995d9b967800abe295dd849953c
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-build/SKILL.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-build/SKILL.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [skills/trip-build/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-build/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-build/SKILL.md) | **Source SHA-256**: `ddf2d22bb4fe5187` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [skills/trip-build/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-build/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-build/SKILL.md) | **Source SHA-256**: `e89e0a6fd097c984` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-build
@@ -40,4 +40,5 @@ Delegate to [trip-builder](https://github.com/JimKrider/trip-sitter/blob/main/ag
 ### Step 4: Sequential Merge, Cleanup & Final Tiered Parity Audit
 1. Merge verified slices sequentially into the target branch, then remove worktrees (`git worktree remove` + `git worktree prune`) and delete temporary slice branches.
 2. Dispatch read-only [trip-proof](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-proof.md) (`pro` / `sonnet`) and [trip-sync](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sync.md) (`flash` / `haiku`) over the final merged repository to confirm zero broken references, zero manifest mismatches, and zero cross-surface drift.
-3. Deliver a concise execution summary listing merged slices, exact test commands run, and final `PROOF` / `SYNC` verification status.
+3. Log the final merge-gate verification via `python3 <plugin-root>/scripts/telemetry_ledger.py --append-run --repo-root <target-repo> --target <PlanFile> --verdict "<GROUNDED -- TWO-KEY GO|DRIFTING -- REVISE|HALLUCINATING -- NO-GO>" --key1-status "<GO|NO-GO>" --channels-reported "2/2 Merge Gate (PROOF,SYNC)" --blockers <N> --majors <N> --nits <N> --environment "<antigravity|gemini-cli|local|cloud|ci>"`.
+4. Deliver a concise execution summary listing merged slices, exact test commands run, and final `PROOF` / `SYNC` verification status.

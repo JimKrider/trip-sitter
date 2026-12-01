@@ -506,6 +506,71 @@ class TestGroundingCheck(unittest.TestCase):
             self.assertTrue((sdir / "slice__ops.md").is_file())
             self.assertIn("3. Architecture & Operational Notes", (sdir / "slice__sync.md").read_text(encoding="utf-8"))
 
+    def test_log_run_records_key1_fail_fast_and_defers_when_routing_passes(self) -> None:
+        import contextlib
+        import io
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _scaffold_minimal_plugin(root)
+            # Explicitly disable remote sheet sync inside this temp repo so tests never hit external Sheets
+            (root / ".tripsitter.json").write_text(
+                json.dumps({"enabled": False, "auto_sync_sheet": False}), encoding="utf-8"
+            )
+            bad_doc = root / "bad.md"
+            bad_doc.write_text("# Draft\n\nOwner: TBD\n", encoding="utf-8")
+            runs_file = root / ".tripsitter" / "runs.jsonl"
+
+            buf1 = io.StringIO()
+            with contextlib.redirect_stdout(buf1):
+                rc1 = gc.main(
+                    [
+                        "--repo-root",
+                        str(root),
+                        "--audit-doc",
+                        "bad.md",
+                        "--abort-on-key1-fail",
+                        "--plan-channels",
+                        "--runs-ledger",
+                        str(runs_file),
+                        "--log-run",
+                        "--environment",
+                        "ci",
+                        "--json",
+                    ]
+                )
+            self.assertEqual(rc1, 1)
+            out1 = json.loads(buf1.getvalue())
+            self.assertTrue(out1["telemetry"]["logged"])
+            logged_rows = [json.loads(ln) for ln in runs_file.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            self.assertEqual(len(logged_rows), 1)
+            self.assertEqual(logged_rows[0]["final_verdict"], "HALLUCINATING -- NO-GO")
+            self.assertEqual(logged_rows[0]["channels_reported"], "0/5 (SKIPPED_KEY1_FAIL)")
+
+            clean_doc = root / "clean.md"
+            clean_doc.write_text("# Clean\n\nPlain verified text.\n", encoding="utf-8")
+            buf2 = io.StringIO()
+            with contextlib.redirect_stdout(buf2):
+                rc2 = gc.main(
+                    [
+                        "--repo-root",
+                        str(root),
+                        "--audit-doc",
+                        "clean.md",
+                        "--abort-on-key1-fail",
+                        "--plan-channels",
+                        "--runs-ledger",
+                        str(runs_file),
+                        "--log-run",
+                        "--json",
+                    ]
+                )
+            self.assertEqual(rc2, 0)
+            out2 = json.loads(buf2.getvalue())
+            self.assertFalse(out2["telemetry"]["logged"])
+            self.assertTrue(out2["telemetry"]["deferred_to_key2"])
+            self.assertEqual(len(runs_file.read_text(encoding="utf-8").splitlines()), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

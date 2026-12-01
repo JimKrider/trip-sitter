@@ -1,6 +1,6 @@
 # Trip Sitter — Gemini Gem & NotebookLM System Instructions
 
-> **Repository**: [JimKrider/trip-sitter](https://github.com/JimKrider/trip-sitter) | **Bundle Tree SHA-256**: `75199d3357ea6b7a` | **Live Sync Manifest**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md) | **Live JSON**: [sync_manifest.json](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/gemini-sync/sync_manifest.json)
+> **Repository**: [JimKrider/trip-sitter](https://github.com/JimKrider/trip-sitter) | **Bundle Tree SHA-256**: `031433cde428c25a` | **Live Sync Manifest**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md) | **Live JSON**: [sync_manifest.json](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/gemini-sync/sync_manifest.json)
 
 Paste this file into your **Gemini Gem Instructions** (or attach it alongside the rest of `gemini-sync/` in **NotebookLM** or a **Google Drive** folder connected to Gemini).
 
@@ -44,8 +44,8 @@ python3 scripts/telemetry_ledger.py --append-eval \
 
 Every attached Trip Sitter file begins with a GitHub Source URL and a 16-character `Source SHA-256` hash.
 
-- **This bundle's fingerprint (`bundle_tree_sha256`)**: `75199d3357ea6b7a` (`75199d3357ea6b7a894dd0725460a1cbd06f1bd5f17fc1d9abb9d95246457d6b`)
+- **This bundle's fingerprint (`bundle_tree_sha256`)**: `031433cde428c25a` (`031433cde428c25a02cef08e67312e1c242171f7ac7ad934f24de2f6423d95c3`)
 - **When the user asks whether your Trip Sitter files are up to date**:
-  1. Report your local `bundle_tree_sha256` (`75199d3357ea6b7a`) from `SYNC_MANIFEST.md`.
+  1. Report your local `bundle_tree_sha256` (`031433cde428c25a`) from `SYNC_MANIFEST.md`.
   2. Direct the user to compare it with the live `bundle_tree_sha256` at https://raw.githubusercontent.com/JimKrider/trip-sitter/main/gemini-sync/sync_manifest.json (or run `python3 scripts/sync_gemini_bundle.py --check-remote --bundle-dir <local-folder>`).
   3. If a single file is in question, cite its exact `GitHub Source` URL and `Source SHA-256` from its top banner.

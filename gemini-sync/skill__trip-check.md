@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: skills/trip-check/SKILL.md
-source_sha256: 80a597e6570b730e6ae7210602436776ddf1a2317211961ae0cbc8f7dda525bf
+source_sha256: 8ce6d4a3f714497b82f58909c69584a92c00089cebbdcac433ad54023d3ae17c
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-check/SKILL.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-check/SKILL.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [skills/trip-check/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-check/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-check/SKILL.md) | **Source SHA-256**: `80a597e6570b730e` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [skills/trip-check/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-check/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-check/SKILL.md) | **Source SHA-256**: `8ce6d4a3f714497b` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-check
@@ -35,13 +35,13 @@ Run the zero-LLM deterministic gate, Python `ast` symbol/flag verifier, `tree-si
 python3 <plugin-root>/scripts/grounding_check.py \
   --audit-doc <TargetFile> --repo-root <target-repo> \
   --abort-on-key1-fail --plan-channels \
-  --emit-slices .tripsitter/slices --json
+  --emit-slices .tripsitter/slices --log-run --json
 ```
 
 *(Inside `trip-sitter` itself, `<plugin-root>` is `.` and `--repo-root` defaults to cwd. Pass repeatable `--ignore-glob "<pattern>"` flags or commit a repo-root `.tripsitterignore` file to exclude untracked runtime state files.)*
 
-1. **Hard Fail-Fast (`aborted_on_key1_fail: true`)**: If Key 1 exits non-zero (`KEY 1: HALLUCINATION RISK / NO-GO` — including missing paths, broken links, stubs, YAML 1.2 colon hazards, dual-packed cells, or Python `ast` `UNKNOWN_CLI_FLAG` / `MISSING_SYMBOL` errors), **stop immediately (`0` Key 2 subagents spawned, `0` LLM tokens)** unless `--no-abort-on-key1-fail` was explicitly requested. Write `trip_check_report.md` with Key 1 findings and mark all Key 2 channels `SKIPPED_KEY1_FAIL` (`HALLUCINATING -- NO-GO`).
-2. **Pre-Categorized Queues & Slices**: Otherwise capture `doc_sha256`, `routing_plan.required_channels`, `routing_plan.node_counts`, and the scoped `.tripsitter/slices/slice__<channel>.md` files (each prepended with its `Key 1 Pre-Parsed <CHANNEL> Node Queue`).
+1. **Hard Fail-Fast (`aborted_on_key1_fail: true`)**: If Key 1 exits non-zero (`KEY 1: HALLUCINATION RISK / NO-GO` — including missing paths, broken links, stubs, YAML 1.2 colon hazards, dual-packed cells, or Python `ast` `UNKNOWN_CLI_FLAG` / `MISSING_SYMBOL` errors), **stop immediately (`0` Key 2 subagents spawned, `0` LLM tokens)** unless `--no-abort-on-key1-fail` was explicitly requested. `--log-run` automatically logs the `SKIPPED_KEY1_FAIL` run to `.tripsitter/runs.jsonl` (and linked Sheet when enabled); write `trip_check_report.md` and report `HALLUCINATING -- NO-GO`.
+2. **Pre-Categorized Queues & Slices**: Otherwise (`deferred_to_key2: true`), capture `doc_sha256`, `routing_plan.required_channels`, `routing_plan.node_counts`, and the scoped `.tripsitter/slices/slice__<channel>.md` files (each prepended with its `Key 1 Pre-Parsed <CHANNEL> Node Queue`).
 
 ### Step 2: Key 2 — Tiered Blind Grounding Panel on Pre-Categorized Slices
 Delegate synthesis and parallel blind dispatch to [trip-sitter](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sitter.md) with `Mode: CHECK`, passing:
@@ -60,8 +60,8 @@ If the current harness does not support nested subagent dispatch, spawn only the
    - Key 1 status, Key 2 channel coverage (calling out any `NOT_RUN` or `SKIPPED_*` channels), and finding counts (`BLOCKER` / `MAJOR` / `NIT`)
    - Link to `trip_check_report.md` and prompt to run `/trip-resolve` (followed by `/trip-check --recheck`) to address blockers.
 
-### Step 4: Optional User-Configured Telemetry & Section-Hash Cache
-Run telemetry is opt-in with zero hardcoded sheet or webhook IDs. Check `<plugin-root>/scripts/telemetry_ledger.py --show-config`. Recording a run also caches per-section `SHA-256` hashes and per-channel statuses in `.tripsitter/runs.jsonl` to power `--recheck` (`--no-sync-sheet` logs locally when unlinked):
+### Step 4: Log Every Completed Run (Local JSONL + Linked Sheet)
+Always log completed Key 1 + Key 2 runs via `<plugin-root>/scripts/telemetry_ledger.py` (`--show-config` checks whether remote Google Sheet sync is linked; when unlinked, it still logs locally to `.tripsitter/runs.jsonl` to power `--recheck` section-hash caching):
 
 ```bash
 python3 <plugin-root>/scripts/telemetry_ledger.py --append-run \
