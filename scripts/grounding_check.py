@@ -1821,6 +1821,39 @@ def extract_typed_nodes(
     }
 
 
+def _extract_standard_channel_blocks(standard_paths: list[Path] | None, ch: str) -> list[str]:
+    """Extract channel-specific sections from --standard packs to avoid loading all 5 channels into every agent."""
+    if not standard_paths:
+        return []
+    ch_header_re = re.compile(
+        r"^##\s+(?:Channel\s+\d+\s*:\s*)?`?(QUANT|PROOF|DOCS|OPS|SYNC)`?\b",
+        re.IGNORECASE,
+    )
+    blocks: list[str] = []
+    for sp in standard_paths:
+        if not sp.is_file():
+            continue
+        text = sp.read_text(encoding="utf-8", errors="replace")
+        lines = text.splitlines()
+        channel_sections: dict[str, list[str]] = {}
+        current_ch: str | None = None
+        for line in lines:
+            m = ch_header_re.match(line.strip())
+            if m:
+                current_ch = m.group(1).upper()
+                channel_sections.setdefault(current_ch, []).append(line)
+            elif current_ch is not None:
+                channel_sections[current_ch].append(line)
+        if channel_sections:
+            matched = channel_sections.get(ch.upper(), [])
+            if matched:
+                blocks.append(
+                    f"## Domain Standard Slice (`{sp.name}` :: `{ch.upper()}`)\n"
+                    + "\n".join(matched).strip()
+                )
+    return blocks
+
+
 def _format_channel_node_queue(ch: str, typed_nodes: dict[str, Any]) -> list[str]:
     """Render a compact, token-disciplined pre-parsed category checklist for `slice__<channel>.md`."""
     cats = typed_nodes.get("categories", {})
@@ -1844,17 +1877,28 @@ def _format_channel_node_queue(ch: str, typed_nodes: dict[str, Any]) -> list[str
             bullets.append(f"- Extracted Scalars ({len(cat['scalars'])}): {sc_desc}")
 
     elif ch == "PROOF":
-        if cat.get("resolved_code_files"):
+        code_files = cat.get("resolved_code_files", [])
+        verified_files_cnt = sum(1 for f in code_files if f.get("exists") and not f.get("matched_symbols"))
+        pending_files = [f for f in code_files if not f.get("exists") or f.get("matched_symbols")]
+        if verified_files_cnt:
+            bullets.append(f"- Key 1 Verified Code Paths (skip re-check): `{verified_files_cnt}`")
+        if pending_files:
             f_items = []
-            for f in cat["resolved_code_files"][:8]:
+            for f in pending_files[:8]:
                 sym_part = f", syms={f['matched_symbols'][:4]}" if f.get("matched_symbols") else ""
                 f_items.append(f"L{f['line']} `{f['path']}` (exists={f['exists']}{sym_part})")
-            bullets.append(f"- Code Refs ({len(cat['resolved_code_files'])}): {'; '.join(f_items)}")
-        if cat.get("cli_flags"):
+            bullets.append(f"- Code Refs Needing Semantic/Symbol Check ({len(pending_files)}): {'; '.join(f_items)}")
+
+        cli_flags = cat.get("cli_flags", [])
+        verified_flags_cnt = sum(1 for fl in cli_flags if str(fl.get("status", "")).startswith("VERIFIED"))
+        pending_flags = [fl for fl in cli_flags if not str(fl.get("status", "")).startswith("VERIFIED")]
+        if verified_flags_cnt:
+            bullets.append(f"- Key 1 Verified CLI Flags (skip re-check): `{verified_flags_cnt}`")
+        if pending_flags:
             fl_desc = ", ".join(
-                f"L{fl['line']} `{fl['flag']}` [{fl['status']}]" for fl in cat["cli_flags"][:10]
+                f"L{fl['line']} `{fl['flag']}` [{fl['status']}]" for fl in pending_flags[:10]
             )
-            bullets.append(f"- CLI Flags ({len(cat['cli_flags'])}): {fl_desc}")
+            bullets.append(f"- CLI Flags Needing Check ({len(pending_flags)}): {fl_desc}")
         if cat.get("determinism_and_storage_claims"):
             cl_desc = "; ".join(
                 f"L{c['line']}: \"{c['snippet']}\"" for c in cat["determinism_and_storage_claims"][:6]
@@ -2131,6 +2175,14 @@ def plan_channels_and_slices(
     candidate_pool = active_sections if diff_scoped else sections
     preamble_sec = sections[0] if sections and sections[0]["byte_len"] <= 2048 else None
 
+    section_key_by_idx: dict[int, str] = {}
+    if sections:
+        _counts: dict[str, int] = {}
+        for s in sections:
+            base = s["heading"]
+            _counts[base] = _counts.get(base, 0) + 1
+            section_key_by_idx[s["index"]] = base if _counts[base] == 1 else f"{base}#{_counts[base]}"
+
     for ch in ALL_KEY2_CHANNELS:
         if ch == "DOCS":
             chosen_secs = list(candidate_pool)
@@ -2138,6 +2190,16 @@ def plan_channels_and_slices(
             chosen_secs = [s for s in candidate_pool if ch in section_channel_map[s["index"]]]
             if preamble_sec is not None and all(s["index"] != 0 for s in chosen_secs):
                 chosen_secs = [preamble_sec, *chosen_secs]
+
+        if failed_only and dirty_section_keys and ch not in failed_prior_channels:
+            dirty_chosen = [
+                s
+                for s in chosen_secs
+                if section_key_by_idx.get(s["index"]) in dirty_section_keys
+                or (preamble_sec is not None and s["index"] == preamble_sec["index"])
+            ]
+            if dirty_chosen:
+                chosen_secs = dirty_chosen
 
         meta_bullets = [f"- Included sections: `{len(chosen_secs)}/{len(sections)}`"]
         if ch == "SYNC" and git_ctx["changed_files"]:
@@ -2149,11 +2211,17 @@ def plan_channels_and_slices(
             "\n".join(meta_bullets),
         ]
         queue_blocks = _format_channel_node_queue(ch, typed_nodes)
+        std_blocks = _extract_standard_channel_blocks(standard_paths, ch)
         body_blocks = [
             f"<!-- lines {s['start_line']}-{s['end_line']} | sha256={s['sha256'][:12]} -->\n{s['content']}"
             for s in chosen_secs
         ]
-        all_blocks = header_blocks + queue_blocks + (body_blocks if body_blocks else ["(No relevant sections matched.)"])
+        all_blocks = (
+            header_blocks
+            + queue_blocks
+            + std_blocks
+            + (body_blocks if body_blocks else ["(No relevant sections matched.)"])
+        )
         slice_text = "\n\n".join(all_blocks) + "\n"
         slice_bytes = len(slice_text.encode("utf-8"))
         savings_pct = round(max(0.0, (1.0 - (min(slice_bytes, total_bytes) / total_bytes)) * 100.0), 1) if total_bytes else 0.0
@@ -2263,6 +2331,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Pass 2+ incremental mode: re-run only channels that failed previously or whose section SHA-256 changed.",
     )
     parser.add_argument(
+        "--key1-only",
+        action="store_true",
+        help="Deterministic Key 1 gate only; skip Key 2 routing/slices cleanly (SKIPPED_KEY1_ONLY).",
+    )
+    parser.add_argument(
         "--diff-base",
         type=str,
         default=None,
@@ -2333,18 +2406,34 @@ def main(argv: list[str] | None = None) -> int:
                 ignore_globs=args.ignore_glob,
             )
         has_key2_dispatch_plan = bool(
-            args.plan_channels
-            or args.emit_slices is not None
-            or args.failed_only
-            or args.diff_base
+            (args.plan_channels or args.emit_slices is not None or args.failed_only or args.diff_base)
+            and not args.key1_only
         )
-        want_routing = bool(args.abort_on_key1_fail or has_key2_dispatch_plan)
+        want_routing = bool(args.abort_on_key1_fail or has_key2_dispatch_plan or args.key1_only)
         runs_ledger = (
             _resolve_cli_path(args.runs_ledger, repo_root, must_exist=False)
             if args.runs_ledger is not None
             else None
         )
-        if want_routing:
+        if args.key1_only:
+            result["routing_plan"] = {
+                "aborted_on_key1_fail": not bool(result["ok"]),
+                "key2_gate_status": "SKIPPED_KEY1_FAIL" if not result["ok"] else "SKIPPED_KEY1_ONLY",
+                "required_channels": [],
+                "skipped_channels": list(ALL_KEY2_CHANNELS),
+                "decisions": {
+                    ch: {
+                        "channel": ch,
+                        "required": False,
+                        "status": "SKIPPED_KEY1_FAIL" if not result["ok"] else "SKIPPED_KEY1_ONLY",
+                        "reason": "Deterministic --key1-only mode (0 LLM tokens).",
+                        **CHANNEL_MODEL_TIERS[ch],
+                    }
+                    for ch in ALL_KEY2_CHANNELS
+                },
+                "slices": {},
+            }
+        elif want_routing:
             slices_dir = (
                 _resolve_cli_path(args.emit_slices, repo_root, must_exist=False)
                 if args.emit_slices is not None

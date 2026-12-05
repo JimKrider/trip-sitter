@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -570,6 +572,68 @@ class TestGroundingCheck(unittest.TestCase):
             self.assertFalse(out2["telemetry"]["logged"])
             self.assertTrue(out2["telemetry"]["deferred_to_key2"])
             self.assertEqual(len(runs_file.read_text(encoding="utf-8").splitlines()), 1)
+
+    def test_channel_sliced_standard_and_key1_only_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts").mkdir(parents=True, exist_ok=True)
+            (root / "scripts" / "app.py").write_text(
+                "import argparse\np = argparse.ArgumentParser()\np.add_argument('--fast')\n",
+                encoding="utf-8",
+            )
+            std = root / "pack.md"
+            std.write_text(
+                "# Pack\n\n## Channel 1: QUANT\nQUANT_RULE_TOKEN\n\n## Channel 2: PROOF\nPROOF_RULE_TOKEN\n",
+                encoding="utf-8",
+            )
+            doc = root / "spec.md"
+            doc.write_text(
+                "# Spec\n\n## Budget\nCost is `$10`.\n\n## CLI\nRun `python3 scripts/app.py --fast`.\n",
+                encoding="utf-8",
+            )
+            slices_dir = root / "slices"
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = gc.main(
+                    [
+                        "--repo-root",
+                        str(root),
+                        "--audit-doc",
+                        "spec.md",
+                        "--standard",
+                        "pack.md",
+                        "--plan-channels",
+                        "--emit-slices",
+                        str(slices_dir),
+                        "--json",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            quant_slice = (slices_dir / "slice__quant.md").read_text(encoding="utf-8")
+            proof_slice = (slices_dir / "slice__proof.md").read_text(encoding="utf-8")
+            self.assertIn("QUANT_RULE_TOKEN", quant_slice)
+            self.assertNotIn("PROOF_RULE_TOKEN", quant_slice)
+            self.assertIn("PROOF_RULE_TOKEN", proof_slice)
+            self.assertNotIn("QUANT_RULE_TOKEN", proof_slice)
+            self.assertIn("Key 1 Verified Code Paths (skip re-check): `1`", proof_slice)
+            self.assertIn("Key 1 Verified CLI Flags (skip re-check): `1`", proof_slice)
+
+            buf_k1 = io.StringIO()
+            with contextlib.redirect_stdout(buf_k1):
+                rc_k1 = gc.main(
+                    [
+                        "--repo-root",
+                        str(root),
+                        "--audit-doc",
+                        "spec.md",
+                        "--key1-only",
+                        "--json",
+                    ]
+                )
+            self.assertEqual(rc_k1, 0)
+            out_k1 = json.loads(buf_k1.getvalue())
+            self.assertEqual(out_k1["routing_plan"]["key2_gate_status"], "SKIPPED_KEY1_ONLY")
+            self.assertEqual(out_k1["routing_plan"]["required_channels"], [])
 
 
 if __name__ == "__main__":
