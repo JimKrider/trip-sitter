@@ -1,7 +1,7 @@
-description = "Detect drift between checked-in docs, specs, or manifests and live repository files."
+description = "Detect doc-to-code drift or run a non-destructive handoff backup-gap audit (BACKUP_GAP_README.md) across local chats and worktrees."
 prompt = """
 Activate the `trip-drift` skill (or read `skills/trip-drift/SKILL.md` from the installed `trip-sitter` extension directory).
-Run Key 1 first (`--repo-root .`), dispatch `trip-sync` (`flash`/`haiku`) and `trip-proof` (`pro`/`sonnet`) against live repository files, write `trip_drift_report.md`, and log the run via `<extension-root>/scripts/telemetry_ledger.py --append-run --environment gemini-cli`.
+Run Key 1 first (`--repo-root .`, or `--audit-handoff <dir> --backup-manifest <path> --emit-gap-readme BACKUP_GAP_README.md` for strictly read-only local session/worktree backup-gap scans with zero deletions), dispatch `trip-sync` (`flash`/`haiku`) and `trip-proof` (`pro`/`sonnet`) against live files, write `trip_drift_report.md`, and log the run via `<extension-root>/scripts/telemetry_ledger.py --append-run --environment gemini-cli`.
 
 User arguments: {{args}}
 """

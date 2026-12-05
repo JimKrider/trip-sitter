@@ -635,6 +635,87 @@ class TestGroundingCheck(unittest.TestCase):
             self.assertEqual(out_k1["routing_plan"]["key2_gate_status"], "SKIPPED_KEY1_ONLY")
             self.assertEqual(out_k1["routing_plan"]["required_channels"], [])
 
+    def test_audit_handoff_non_destructive_and_gap_readme(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            root = tmp_path / "repo"
+            root.mkdir(parents=True, exist_ok=True)
+            (root / "data").mkdir(parents=True, exist_ok=True)
+
+            backed_bytes = b"ticker,value\nDOGE,0.42\n"
+            (root / "data" / "backed_up.csv").write_bytes(backed_bytes)
+
+            cloud_bytes = b"PAR1-cloud-only-dataset"
+            cloud_sha = gc.sha256_bytes(cloud_bytes)
+            manifest_path = tmp_path / "backup_manifest.json"
+            manifest_path.write_text(
+                json.dumps(
+                    {
+                        "objects": [
+                            {
+                                "key": "layers/01/cloud_only.parquet",
+                                "size_bytes": len(cloud_bytes),
+                                "sha256": cloud_sha,
+                            }
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            chat_dir = tmp_path / "chat_brain"
+            originals: dict[Path, bytes] = {
+                chat_dir / "scratch" / "backed_up.csv": backed_bytes,
+                chat_dir / "scratch" / "cloud_only.parquet": cloud_bytes,
+                chat_dir / "scratch" / "unbacked_analysis.py": b"print('unbacked')\n",
+                chat_dir / "scratch" / "raw_download.pdf": b"%PDF-1.4\nraw\n",
+                chat_dir / "scratch" / ".env.production": b"API_SECRET=super-secret-value\n",
+                chat_dir / ".system_generated" / "logs" / "transcript.jsonl": b'{"step":1}\n',
+            }
+            for fpath, content in originals.items():
+                fpath.parent.mkdir(parents=True, exist_ok=True)
+                fpath.write_bytes(content)
+
+            gap_readme = chat_dir / "BACKUP_GAP_README.md"
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = gc.main(
+                    [
+                        "--repo-root",
+                        str(root),
+                        "--audit-handoff",
+                        str(chat_dir),
+                        "--backup-manifest",
+                        str(manifest_path),
+                        "--emit-gap-readme",
+                        str(gap_readme),
+                        "--json",
+                    ]
+                )
+            self.assertEqual(rc, 1)
+            res = json.loads(buf.getvalue())
+            summary = res["summary"]
+            self.assertEqual(summary["total_files"], 5)
+            self.assertEqual(summary["verified_in_backup"], 2)
+            self.assertEqual(summary["needs_agent_triage"], 1)
+            self.assertEqual(summary["raw_intermediate_candidate"], 1)
+            self.assertEqual(summary["do_not_upload_secret"], 1)
+
+            self.assertTrue(gap_readme.is_file())
+            readme_text = gap_readme.read_text(encoding="utf-8")
+            self.assertIn("unbacked_analysis.py", readme_text)
+            self.assertIn("raw_download.pdf", readme_text)
+            self.assertIn(".env.production", readme_text)
+            self.assertIn("REDACTED_SECRET", readme_text)
+            self.assertNotIn("super-secret-value", readme_text)
+
+            doc_audit = gc.audit_document(gap_readme, root)
+            self.assertTrue(doc_audit["ok"], f"Generated BACKUP_GAP_README failed Key 1: {doc_audit['findings']}")
+
+            for fpath, expected_bytes in originals.items():
+                self.assertTrue(fpath.is_file(), f"Zero-wipe violation: missing {fpath}")
+                self.assertEqual(fpath.read_bytes(), expected_bytes)
+
 
 if __name__ == "__main__":
     unittest.main()

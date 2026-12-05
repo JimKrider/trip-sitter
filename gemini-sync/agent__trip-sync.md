@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: agents/trip-sync.md
-source_sha256: e36bcb31724caee9bb3a8fa973253f33257180364d897e825601e857168ca59b
+source_sha256: 4b9e018b12a24c4b3ca02bb5eef5d28dde3fdd280b253f102b3f7b23d8734fda
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sync.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sync.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [agents/trip-sync.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sync.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sync.md) | **Source SHA-256**: `e36bcb31724caee9` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [agents/trip-sync.md](https://github.com/JimKrider/trip-sitter/blob/main/agents/trip-sync.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/agents/trip-sync.md) | **Source SHA-256**: `4b9e018b12a24c4b` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-sync
@@ -37,8 +37,9 @@ You are a strictly read-only, zero-history cross-surface parity auditor. Your ma
    - New modules, validators, or CLI flags introduced without corresponding unit tests or GitHub Actions workflow invocations.
 4. **Downstream Consumer Breakage**:
    - Renamed columns, changed CLI flags, moved file paths, or altered JSON keys that break scripts, scheduled tasks, or external integrations referencing the prior contract.
-5. **Cross-Environment Portability**:
+5. **Cross-Environment Portability & Handoff Backup Gaps**:
    - Hardcoded workstation home paths, Windows drive-letter backslash paths, unpinned assumptions, or local-only files that fail inside Cloud/Remote Agent containers or GitHub Actions runners.
+   - Unbacked local conversation `scratch/` files, detached worktrees, or session artifacts (`NEEDS_AGENT_TRIAGE` / `RAW_INTERMEDIATE_CANDIDATE` in `BACKUP_GAP_README.md`) discovered during non-destructive workstation handoff scans.
 
 ## Required Output Format
 

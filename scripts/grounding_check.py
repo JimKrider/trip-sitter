@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import ast
 import contextlib
+import csv
 import datetime as dt
 import fnmatch
 import hashlib
@@ -2259,6 +2260,359 @@ def plan_channels_and_slices(
     }
 
 
+HANDOFF_SKIP_DIRS = {
+    ".system_generated",
+    ".git",
+    "__pycache__",
+    ".venv",
+    ".venv312",
+    "venv",
+    "node_modules",
+    ".tripsitter",
+}
+HANDOFF_SECRET_RE = re.compile(
+    r"(?:^|/)(?:\.env(?:\..+)?|.*(?:secret|token|credential|password|private_key|id_rsa).*|.*\.(?:pem|key|p12|pfx))$",
+    re.IGNORECASE,
+)
+HANDOFF_RAW_EXTS = {
+    ".pdf",
+    ".xlsx",
+    ".xls",
+    ".zip",
+    ".gz",
+    ".tar",
+    ".tgz",
+    ".log",
+    ".tmp",
+    ".bak",
+    ".html",
+    ".xml",
+}
+
+
+def _hash_file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        while True:
+            chunk = fh.read(1048576)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _parse_int_or_none(raw: Any) -> int | None:
+    if isinstance(raw, bool) or raw is None:
+        return None
+    if isinstance(raw, int):
+        return raw
+    if isinstance(raw, float) and raw.is_integer():
+        return int(raw)
+    if isinstance(raw, str) and raw.strip().isdigit():
+        return int(raw.strip())
+    return None
+
+
+def _ingest_manifest_record(
+    rec: dict[str, Any],
+    known_rel_paths: set[str],
+    known_name_sizes: set[tuple[str, int]],
+    known_hashes: set[str],
+) -> None:
+    raw_path = ""
+    for pk in ("path", "rel_path", "key", "name", "filename", "file_name"):
+        val = rec.get(pk)
+        if isinstance(val, str) and val.strip():
+            raw_path = val.strip().replace("\\", "/").lstrip("/")
+            break
+    size_val: int | None = None
+    for sk in ("size", "size_bytes", "file_size", "bytes"):
+        parsed = _parse_int_or_none(rec.get(sk))
+        if parsed is not None:
+            size_val = parsed
+            break
+    if raw_path:
+        known_rel_paths.add(raw_path)
+        if size_val is not None:
+            known_name_sizes.add((raw_path, size_val))
+            known_name_sizes.add((Path(raw_path).name, size_val))
+    for hk in ("sha256", "sha256_16", "md5", "etag"):
+        hval = rec.get(hk)
+        if isinstance(hval, str) and hval.strip():
+            cleaned = hval.strip().strip('"').lower()
+            if cleaned and cleaned != "redacted_secret":
+                known_hashes.add(cleaned)
+                if hk == "sha256" and len(cleaned) >= 16:
+                    known_hashes.add(cleaned[:16])
+
+
+def _load_backup_manifest_entries(
+    manifest_paths: list[Path],
+) -> tuple[set[str], set[tuple[str, int]], set[str]]:
+    """Parse JSON, JSONL, CSV, or plain-text remote backup manifests into lookup sets."""
+    known_rel_paths: set[str] = set()
+    known_name_sizes: set[tuple[str, int]] = set()
+    known_hashes: set[str] = set()
+
+    for mpath in manifest_paths:
+        if not mpath.is_file():
+            continue
+        suffix = mpath.suffix.lower()
+        text = mpath.read_text(encoding="utf-8", errors="replace")
+        if suffix == ".json":
+            try:
+                payload = json.loads(text)
+            except json.JSONDecodeError:
+                payload = None
+            records: list[Any] = []
+            if isinstance(payload, list):
+                records = payload
+            elif isinstance(payload, dict):
+                for lk in ("entries", "objects", "files", "records", "items"):
+                    if isinstance(payload.get(lk), list):
+                        records = payload[lk]
+                        break
+                if not records:
+                    for key_path, val in payload.items():
+                        if isinstance(val, dict):
+                            merged = {"path": key_path, **val}
+                            records.append(merged)
+                        elif isinstance(val, int):
+                            records.append({"path": key_path, "size": val})
+            for item in records:
+                if isinstance(item, dict):
+                    _ingest_manifest_record(item, known_rel_paths, known_name_sizes, known_hashes)
+                elif isinstance(item, str) and item.strip():
+                    known_rel_paths.add(item.strip().replace("\\", "/").lstrip("/"))
+        elif suffix == ".jsonl":
+            for raw_line in text.splitlines():
+                line = raw_line.strip()
+                if not line:
+                    continue
+                try:
+                    obj = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(obj, dict):
+                    _ingest_manifest_record(obj, known_rel_paths, known_name_sizes, known_hashes)
+        elif suffix == ".csv":
+            reader = csv.DictReader(text.splitlines())
+            for row in reader:
+                if isinstance(row, dict):
+                    _ingest_manifest_record(row, known_rel_paths, known_name_sizes, known_hashes)
+        else:
+            for raw_line in text.splitlines():
+                line = raw_line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                known_rel_paths.add(line.replace("\\", "/").lstrip("/"))
+
+    return known_rel_paths, known_name_sizes, known_hashes
+
+
+def audit_handoff_directory(
+    handoff_dir: Path,
+    repo_root: Path,
+    backup_manifests: list[Path] | None = None,
+    emit_gap_readme: Path | None = None,
+) -> dict[str, Any]:
+    """Run a strictly read-only, zero-wipe backup-gap audit on a local session or scratch directory."""
+    if not handoff_dir.is_dir():
+        return {
+            "mode": "audit-handoff",
+            "status": "KEY 1: HALLUCINATION RISK / NO-GO",
+            "ok": False,
+            "handoff_dir": handoff_dir.name or str(handoff_dir),
+            "findings": [f"Target handoff directory does not exist: {handoff_dir}"],
+            "summary": {
+                "total_files": 0,
+                "verified_in_backup": 0,
+                "needs_agent_triage": 0,
+                "raw_intermediate_candidate": 0,
+                "do_not_upload_secret": 0,
+            },
+            "records": [],
+            "gap_readme_path": None,
+        }
+
+    resolved_handoff = handoff_dir.resolve()
+    resolved_repo = repo_root.resolve()
+    resolved_readme = emit_gap_readme.resolve() if emit_gap_readme is not None else None
+
+    known_rel_paths, known_name_sizes, known_hashes = _load_backup_manifest_entries(
+        backup_manifests or []
+    )
+    repo_files_by_size: dict[int, list[Path]] = {}
+    hashed_repo_sizes: set[int] = set()
+
+    if resolved_repo.is_dir():
+        for rf in sorted(resolved_repo.rglob("*")):
+            if not rf.is_file() or rf.name == ".DS_Store":
+                continue
+            r_resolved = rf.resolve()
+            if r_resolved.is_relative_to(resolved_handoff):
+                continue
+            if resolved_readme is not None and r_resolved == resolved_readme:
+                continue
+            r_parts = rf.relative_to(resolved_repo).parts
+            if any(pt in HANDOFF_SKIP_DIRS for pt in r_parts):
+                continue
+            r_rel = rf.relative_to(resolved_repo).as_posix()
+            try:
+                r_size = rf.stat().st_size
+            except OSError:
+                continue
+            known_name_sizes.add((r_rel, r_size))
+            known_name_sizes.add((rf.name, r_size))
+            repo_files_by_size.setdefault(r_size, []).append(rf)
+
+    records: list[dict[str, Any]] = []
+    counts = {
+        "total_files": 0,
+        "verified_in_backup": 0,
+        "needs_agent_triage": 0,
+        "raw_intermediate_candidate": 0,
+        "do_not_upload_secret": 0,
+    }
+
+    for candidate in sorted(resolved_handoff.rglob("*")):
+        if not candidate.is_file() or candidate.name == ".DS_Store":
+            continue
+        if resolved_readme is not None and candidate.resolve() == resolved_readme:
+            continue
+        rel_path_obj = candidate.relative_to(resolved_handoff)
+        if any(pt in HANDOFF_SKIP_DIRS for pt in rel_path_obj.parts):
+            continue
+
+        rel_posix = rel_path_obj.as_posix()
+        size_bytes = candidate.stat().st_size
+        counts["total_files"] += 1
+
+        if HANDOFF_SECRET_RE.search(rel_posix):
+            sha256_16 = "REDACTED_SECRET"
+            classification = "DO_NOT_UPLOAD_SECRET"
+            triage_action = "Keep local only; never upload credentials or secrets"
+            counts["do_not_upload_secret"] += 1
+        else:
+            full_sha256 = _hash_file_sha256(candidate)
+            sha256_16 = full_sha256[:16]
+            in_backup = (
+                (rel_posix, size_bytes) in known_name_sizes
+                or (candidate.name, size_bytes) in known_name_sizes
+                or full_sha256 in known_hashes
+                or sha256_16 in known_hashes
+            )
+            if not in_backup and size_bytes in repo_files_by_size and size_bytes not in hashed_repo_sizes:
+                hashed_repo_sizes.add(size_bytes)
+                for same_size_repo_file in repo_files_by_size[size_bytes]:
+                    try:
+                        repo_hash = _hash_file_sha256(same_size_repo_file)
+                    except OSError:
+                        continue
+                    known_hashes.add(repo_hash)
+                    known_hashes.add(repo_hash[:16])
+                in_backup = full_sha256 in known_hashes or sha256_16 in known_hashes
+
+            if in_backup:
+                classification = "VERIFIED_IN_BACKUP"
+                triage_action = "Verified in target repo or backup manifest"
+                counts["verified_in_backup"] += 1
+            elif candidate.suffix.lower() in HANDOFF_RAW_EXTS:
+                classification = "RAW_INTERMEDIATE_CANDIDATE"
+                triage_action = "Verify whether parsed rows are already in backed-up tables"
+                counts["raw_intermediate_candidate"] += 1
+            else:
+                classification = "NEEDS_AGENT_TRIAGE"
+                triage_action = "Inspect in follow-up agent pass before decommissioning"
+                counts["needs_agent_triage"] += 1
+
+        records.append(
+            {
+                "relative_path": rel_posix,
+                "size_bytes": size_bytes,
+                "sha256_16": sha256_16,
+                "classification": classification,
+                "triage_action": triage_action,
+            }
+        )
+
+    gap_count = counts["needs_agent_triage"] + counts["raw_intermediate_candidate"]
+    ok = gap_count == 0
+    status = "KEY 1: GROUNDED / GO" if ok else "KEY 1: HANDOFF GAPS DETECTED / REVISE"
+    findings: list[str] = []
+    if not ok:
+        findings.append(
+            f"Handoff backup gaps detected in `{resolved_handoff.name}`: "
+            f"{counts['needs_agent_triage']} NEEDS_AGENT_TRIAGE and "
+            f"{counts['raw_intermediate_candidate']} RAW_INTERMEDIATE_CANDIDATE files "
+            f"({counts['do_not_upload_secret']} DO_NOT_UPLOAD_SECRET quarantined)."
+        )
+
+    emitted_path_str: str | None = None
+    if emit_gap_readme is not None:
+        emit_gap_readme.parent.mkdir(parents=True, exist_ok=True)
+        today_utc = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d")
+        status_token = "GO" if ok else "HANDOFF_GAPS_DETECTED"
+        gap_rows = [r for r in records if r["classification"] != "VERIFIED_IN_BACKUP"]
+        lines = [
+            "# Local Handoff & Backup-Gap Triage Dossier",
+            "",
+            f"As_Of_Date: {today_utc} / Target_Folder: {resolved_handoff.name} / Status: {status_token}",
+            (
+                f"Files_Scanned: {counts['total_files']} / Verified_In_Backup: {counts['verified_in_backup']} / "
+                f"Needs_Agent_Triage: {counts['needs_agent_triage']} / "
+                f"Raw_Intermediate: {counts['raw_intermediate_candidate']} / "
+                f"Secrets_Quarantined: {counts['do_not_upload_secret']}"
+            ),
+            "",
+            "## Unbacked Local Files for Secondary Agent Review",
+            "",
+            "| Relative_Path | Size_Bytes | SHA256_16 | Classification | Triage_Action |",
+            "| :--- | ---: | :--- | :--- | :--- |",
+        ]
+        if gap_rows:
+            for row in gap_rows:
+                rel_cell = str(row["relative_path"]).replace("|", "\\|")
+                lines.append(
+                    f"| {rel_cell} | {row['size_bytes']} | {row['sha256_16']} | "
+                    f"{row['classification']} | {row['triage_action']} |"
+                )
+        else:
+            lines.append(
+                "| NONE | 0 | NONE | VERIFIED_IN_BACKUP | All non-secret files match backup targets |"
+            )
+        lines.extend(
+            [
+                "",
+                "## Triage Guardrails",
+                "",
+                "- **Zero-Wipe Guarantee:** Audit mode performs strictly read-only inspection and deletes or overwrites zero local or remote files.",
+                "- **Triage Scope:** Follow-up agents inspect only NEEDS_AGENT_TRIAGE and RAW_INTERMEDIATE_CANDIDATE items before promoting or skipping them.",
+                "- **Secret Quarantine:** Files matching DO_NOT_UPLOAD_SECRET remain redacted and excluded from all remote uploads or public logs.",
+                "",
+            ]
+        )
+        emit_gap_readme.write_text("\n".join(lines), encoding="utf-8")
+        try:
+            emitted_path_str = emit_gap_readme.resolve().relative_to(resolved_repo).as_posix()
+        except ValueError:
+            try:
+                emitted_path_str = emit_gap_readme.resolve().relative_to(resolved_handoff).as_posix()
+            except ValueError:
+                emitted_path_str = emit_gap_readme.name
+
+    return {
+        "mode": "audit-handoff",
+        "status": status,
+        "ok": ok,
+        "handoff_dir": resolved_handoff.name,
+        "summary": counts,
+        "findings": findings,
+        "records": records,
+        "gap_readme_path": emitted_path_str,
+    }
+
+
 def _resolve_cli_path(raw: Path, repo_root: Path, *, must_exist: bool = True) -> Path:
     if raw.is_absolute():
         return raw.resolve()
@@ -2369,6 +2723,25 @@ def main(argv: list[str] | None = None) -> int:
         type=str,
         default="local",
         help="Execution environment label for --log-run (e.g., local, antigravity, gemini-cli, cloud, ci).",
+    )
+    parser.add_argument(
+        "--audit-handoff",
+        type=Path,
+        default=None,
+        help="Read-only non-destructive handoff and backup-gap scan of a local chat, scratch, or worktree directory.",
+    )
+    parser.add_argument(
+        "--backup-manifest",
+        type=Path,
+        action="append",
+        default=[],
+        help="Repeatable path to a remote backup manifest (.json, .jsonl, .csv, or text listing) to reconcile against.",
+    )
+    parser.add_argument(
+        "--emit-gap-readme",
+        type=Path,
+        default=None,
+        help="Optional output path for BACKUP_GAP_README.md listing unbacked files for secondary agent triage.",
     )
     parser.add_argument("--seal-block", action="store_true", help="Seal a new hash-chained block.")
     parser.add_argument("--ledger", type=Path, help="Path to GROUNDING_LEDGER.md.")
@@ -2527,6 +2900,23 @@ def main(argv: list[str] | None = None) -> int:
                     "run_id": rec["run_id"],
                     "sheet_sync_status": rec["sheet_sync_status"],
                 }
+    elif args.audit_handoff:
+        handoff_p = _resolve_cli_path(args.audit_handoff, repo_root, must_exist=True)
+        manifests = [
+            _resolve_cli_path(mp, repo_root, must_exist=True)
+            for mp in (args.backup_manifest or [])
+        ]
+        readme_p = (
+            _resolve_cli_path(args.emit_gap_readme, repo_root, must_exist=False)
+            if args.emit_gap_readme is not None
+            else None
+        )
+        result = audit_handoff_directory(
+            handoff_p,
+            repo_root,
+            backup_manifests=manifests,
+            emit_gap_readme=readme_p,
+        )
     elif args.seal_block:
         if not args.ledger or not args.doc or not args.summary:
             parser.error("--seal-block requires --ledger, --doc, and --summary")
@@ -2569,6 +2959,17 @@ def main(argv: list[str] | None = None) -> int:
         tel = result.get("telemetry")
         if isinstance(tel, dict) and tel.get("logged"):
             print(f"  telemetry_run_id: {tel['run_id']} ({tel['sheet_sync_status']})")
+        if result.get("mode") == "audit-handoff":
+            summary = result.get("summary") or {}
+            print(
+                f"  handoff_summary: total={summary.get('total_files', 0)} | "
+                f"verified={summary.get('verified_in_backup', 0)} | "
+                f"triage={summary.get('needs_agent_triage', 0)} | "
+                f"raw={summary.get('raw_intermediate_candidate', 0)} | "
+                f"secrets={summary.get('do_not_upload_secret', 0)}"
+            )
+            if result.get("gap_readme_path"):
+                print(f"  gap_readme_path: {result['gap_readme_path']}")
         if result.get("mode") == "strict" and result["ok"]:
             stats = result["stats"]
             print(

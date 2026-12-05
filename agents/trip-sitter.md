@@ -54,6 +54,7 @@ Inspect the `Mode` parameter passed by the caller:
 1. Dispatch `trip-docs` on the fast tier (`flash` / `haiku`) alongside `trip-quant`, `trip-ops`, and `trip-paradox` on the reasoning tier (`pro` / `sonnet`) in parallel against the raw concept.
 2. Synthesize failure modes, YAGNI simplification options, TRIZ contradiction resolutions, and open decisions into `concepts_brief.md`.
 
-### Mode: `DRIFT` (Documentation vs. Codebase Audit)
+### Mode: `DRIFT` (Documentation vs. Codebase & Handoff Audit)
 1. Dispatch `trip-sync` on the fast tier (`flash` / `haiku`) and `trip-proof` on the reasoning tier (`pro` / `sonnet`) in parallel against the target docs, manifests, and live repository files.
-2. Compile exact symbol/path mismatches, stale counters, and out-of-sync manifests into `trip_drift_report.md`.
+2. When `--audit-handoff` or `BACKUP_GAP_README.md` is supplied, inspect unbacked local session/scratch/worktree files against backup manifests under strict zero-wipe guarantees (zero local deletions, zero remote overwrites, `DO_NOT_UPLOAD_SECRET` credential quarantine).
+3. Compile exact symbol/path mismatches, stale counters, out-of-sync manifests, and unbacked handoff triage items into `trip_drift_report.md`.
