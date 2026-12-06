@@ -1547,7 +1547,7 @@ def _expand_glossary_term_variants(raw_term: str) -> set[str]:
     variants: set[str] = set()
     paren_matches = re.findall(r"\(([^)]+)\)", t)
     base = re.sub(r"\([^)]*\)", "", t).strip()
-    parts = [p.strip().strip("`") for p in re.split(r"\s*/\s*", base) if p.strip()]
+    parts = [p.strip().strip("`") for p in re.split(r"\s*[/,]\s*", base) if p.strip()]
     for part in parts:
         variants.add(part)
     for pm in paren_matches:
@@ -1584,6 +1584,7 @@ def _parse_glossary_tables(
     for gs in glossary_secs:
         in_table = False
         header_seen = False
+        is_dual_pair_4col = False
         for rel_idx, ln in enumerate(gs["content"].splitlines()):
             st = ln.strip()
             if st.startswith("|") and "|" in st[1:]:
@@ -1592,16 +1593,22 @@ def _parse_glossary_tables(
                 if not in_table or not header_seen:
                     in_table = True
                     header_seen = True
+                    header_cells = [c.strip().strip("`").lower() for c in st.strip("|").split("|")]
+                    is_dual_pair_4col = (
+                        len(header_cells) >= 4
+                        and any(k in header_cells[2] for k in ("acronym", "term", "code", "symbol", "identifier"))
+                        and not any(k in header_cells[2] for k in ("scope", "domain", "role", "category"))
+                    )
                     continue
                 cells = [c.strip() for c in st.strip("|").split("|")]
                 pairs: list[tuple[str, str]] = []
-                if len(cells) >= 4:
+                if len(cells) >= 4 and is_dual_pair_4col:
                     if cells[0]:
                         pairs.append((cells[0], cells[1]))
                     if cells[2]:
                         pairs.append((cells[2], cells[3]))
                 elif len(cells) >= 2 and cells[0]:
-                    pairs.append((cells[0], cells[1]))
+                    pairs.append((cells[0], " ".join(c for c in cells[1:] if c)))
                 for term_cell, def_cell in pairs:
                     variants = _expand_glossary_term_variants(term_cell)
                     entries.append(

@@ -954,6 +954,36 @@ class TestGroundingCheck(unittest.TestCase):
             good_res = gc.audit_document(good_doc, root)
             self.assertTrue(good_res["ok"], f"Unexpected findings: {good_res['findings']}")
 
+    def test_four_col_single_term_vs_dual_pair_glossary(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            single_doc = root / "single.md"
+            single_doc.write_text(
+                "# Single-Term Glossary Doc\n\n"
+                "The Securities and Exchange Commission (`SEC`) publishes `13F` filings (`HIST-01`, `HIST-02`).\n\n"
+                "## Glossary\n\n"
+                "| Term or Code | Full Expansion | Domain Scope | Plain-English Operational Role |\n"
+                "| :--- | :--- | :--- | :--- |\n"
+                "| `SEC` | Securities and Exchange Commission | `D07` Filings | Federal securities regulator. |\n"
+                "| `HIST-01, HIST-02` | Historical Backfill Streams | All Domains | Incremental archive cursors. |\n",
+                encoding="utf-8",
+            )
+            res_single = gc.audit_document(single_doc, root, check_glossary=True)
+            self.assertTrue(res_single["ok"], f"Unexpected findings on single-term 4-col glossary: {res_single['findings']}")
+
+            dual_doc = root / "dual.md"
+            dual_doc.write_text(
+                "# Dual-Pair Glossary Doc\n\n"
+                "Both `ALPHA` and `BETA` are referenced in body text.\n\n"
+                "## Glossary\n\n"
+                "| Acronym / Code | Expansion | Acronym / Code | Expansion |\n"
+                "| :--- | :--- | :--- | :--- |\n"
+                "| `ALPHA` | First Signal | `BETA` | Second Signal |\n",
+                encoding="utf-8",
+            )
+            res_dual = gc.audit_document(dual_doc, root, check_glossary=True)
+            self.assertTrue(res_dual["ok"], f"Unexpected findings on dual-pair 4-col glossary: {res_dual['findings']}")
+
 
 if __name__ == "__main__":
     unittest.main()
