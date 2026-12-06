@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "trip-sitter",
   "displayName": "Trip Sitter",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Two-Key anti-hallucination and blind grounding engine for specs, code, docs, and quantitative models.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

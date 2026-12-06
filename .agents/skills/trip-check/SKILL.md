@@ -12,9 +12,11 @@ Run this skill whenever auditing a specification, codebase architecture, quantit
 - **`TargetFile`** (required): Path to the document or specification to audit. If omitted, ask the user in plain chat for the file path and stop.
 - **`Preset` / Mode** (optional, default `auto` via `--plan-channels`):
   - `auto` (default): Deterministic Python router triggers only required channels (`SKIPPED_ROUTER` for untouched lenses)
-  - `--recheck` / `--failed-only`: Pass 2+ incremental mode — re-runs only channels that failed previously or whose per-section `SHA-256` changed in `.tripsitter/runs.jsonl` (`SKIPPED_CLEAN_CACHE` for clean unchanged lenses)
+  - `--recheck` / `--failed-only`: Pass 2+ incremental mode — re-runs only `NOT_RUN`/failed/dirty channels while skipping unchanged `GO` lenses (`SKIPPED_CLEAN_CACHE`) via `--ledger-jsonl` / `TRIP_SITTER_RUNS_JSONL` (default `.tripsitter/runs.jsonl`)
   - `quick`: `trip-quant`, `trip-proof`, `trip-docs` | `full`: all 5 channels | `quorum`: `full` with 2 blind passes on `trip-quant` + `trip-proof` | `--only <csv>`: explicit subset
   - `--diff-base <ref>` (optional): Scope routing and slices to sections changed against `<ref>` (e.g., `HEAD` or `origin/main`)
+  - `--check-glossary` / `--glossary-heading-regex <re>` / `--max-sentence-words <N>` (optional, `0`=disabled): Bidirectional 2-col/4-col glossary coverage, first-use acronym ordering, and sentence-word caps (backtick spans = 1 word)
+  - `--sibling-manifest <path>` (optional): Auto-discovers `.tripsitter_siblings.yml`/`.json` at `--repo-root` to detect `STALE_SIBLING_CLAIM` and trigger `SYNC`
 - **`--standard <path>`** (optional): Universal standard under `../../../resources/standards/` ([architecture-spec.md](../../../resources/standards/architecture-spec.md), [quantitative-spec.md](../../../resources/standards/quantitative-spec.md), [implementation-plan.md](../../../resources/standards/implementation-plan.md)) and/or an optional domain pack such as [packs/finance-crypto.md](../../../resources/standards/packs/finance-crypto.md).
 
 ## Execution Protocol
@@ -31,7 +33,7 @@ python3 <plugin-root>/scripts/grounding_check.py \
 
 *(Inside `trip-sitter` itself, `<plugin-root>` is `.` and `--repo-root` defaults to cwd. Pass repeatable `--ignore-glob "<pattern>"` flags or commit a repo-root `.tripsitterignore` file to exclude untracked runtime state files.)*
 
-1. **Hard Fail-Fast (`aborted_on_key1_fail: true`)**: If Key 1 exits non-zero (`KEY 1: HALLUCINATION RISK / NO-GO` — including missing paths, broken links, stubs, YAML 1.2 colon hazards, dual-packed cells, or Python `ast` `UNKNOWN_CLI_FLAG` / `MISSING_SYMBOL` errors), **stop immediately (`0` Key 2 subagents spawned, `0` LLM tokens)** unless `--no-abort-on-key1-fail` was explicitly requested. `--log-run` automatically logs the `SKIPPED_KEY1_FAIL` run to `.tripsitter/runs.jsonl` (and linked Sheet when enabled); write `trip_check_report.md` and report `HALLUCINATING -- NO-GO`.
+1. **Hard Fail-Fast (`aborted_on_key1_fail: true`)**: If Key 1 exits non-zero (`KEY 1: HALLUCINATION RISK / NO-GO` — including missing paths, broken links, stubs, YAML 1.2 colon hazards, dual-packed cells, glossary/sentence checks, `UNBOUND_PYTHON_NAME`, `DUPLICATE_GCLOUD_ARGS_FLAG`, `STALE_SIBLING_CLAIM`, or Python `ast` `UNKNOWN_CLI_FLAG` / `MISSING_SYMBOL` errors), **stop immediately (`0` Key 2 subagents spawned, `0` LLM tokens)** unless `--no-abort-on-key1-fail` was explicitly requested. `--log-run` automatically logs the `SKIPPED_KEY1_FAIL` run to `.tripsitter/runs.jsonl` (and linked Sheet when enabled); write `trip_check_report.md` and report `HALLUCINATING -- NO-GO`.
 2. **Pre-Categorized Queues & Slices**: Otherwise (`deferred_to_key2: true`), capture `doc_sha256`, `routing_plan.required_channels`, `routing_plan.node_counts`, and the scoped `.tripsitter/slices/slice__<channel>.md` files (each prepended with its `Key 1 Pre-Parsed <CHANNEL> Node Queue`).
 
 ### Step 2: Key 2 — Tiered Blind Grounding Panel on Pre-Categorized Slices

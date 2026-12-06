@@ -462,6 +462,11 @@ def resolve_telemetry_config(
             }
         )
 
+    env_runs_jsonl = (env_map.get("TRIP_SITTER_RUNS_JSONL") or "").strip()
+    if env_runs_jsonl:
+        ep = Path(env_runs_jsonl)
+        resolved["jsonl_ledger"] = str(ep if ep.is_absolute() else _ensure_contained_path(resolved_root, ep))
+
     if cli_sheet and not cli_webhook:
         sid = parse_sheet_id(cli_sheet)
         resolved.update(
@@ -2042,7 +2047,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Configure an optional user-linked Google Sheet/Webhook and log Trip Sitter runs & evals."
     )
     parser.add_argument("--repo-root", type=Path, default=DEFAULT_REPO_ROOT, help="Working repository root directory.")
-    parser.add_argument("--ledger", type=Path, default=None, help="Override path to JSONL run ledger.")
+    parser.add_argument("--ledger", "--ledger-jsonl", dest="ledger", type=Path, default=None, help="Override path to JSONL run ledger.")
     parser.add_argument("--evals-ledger", type=Path, default=None, help="Override path to JSONL evals ledger.")
     parser.add_argument("--sheet", "--sheet-id", dest="sheet", default="", help="Override Google Sheets URL or Spreadsheet ID.")
     parser.add_argument("--webhook", default="", help="Override HTTPS Apps Script Web App webhook URL.")

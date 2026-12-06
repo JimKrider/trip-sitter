@@ -13,12 +13,14 @@ from __future__ import annotations
 
 import argparse
 import ast
+import builtins
 import contextlib
 import csv
 import datetime as dt
 import fnmatch
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -33,6 +35,7 @@ except ImportError:  # pragma: no cover - Windows fallback
 MAX_SKILL_BYTES = 8192
 MAX_TOTAL_SKILL_BYTES = 48000
 DEFAULT_MAX_PARAGRAPH_WORDS = 120
+DEFAULT_GLOSSARY_HEADING_REGEX = r"(?i)(?:\bglossary\b|\b(?:acronym|term|identifier|code)\b.*\bkey\b)"
 
 ALLOWED_PLUGIN_KEYS = {
     "$schema",
@@ -98,7 +101,7 @@ COMMON_ACRONYMS = {
     "CIK", "CIO", "CLI", "COO", "COT", "CPU", "CRM", "CSS", "CST", "CSV", "CUSIP", "DAT",
     "DB", "DC", "DIR", "DNS", "DOC", "DOCS", "DOGE", "DPI", "DTI", "DXY", "EGM", "EIA",
     "EOF", "ERCOT", "ERP", "ET", "ETF", "EXIF", "FAIL", "FALSE", "FDR", "FIGI", "FIXME",
-    "FOF", "FP", "FTS", "GAS", "GB", "GCP", "GEX", "GFM", "GHA", "GIB", "GIT", "GO", "GPS",
+    "FOF", "FP", "FTS", "FX", "GAS", "GB", "GCP", "GEX", "GFM", "GHA", "GIB", "GIT", "GO", "GPS",
     "GPU", "GUI", "HEAD", "HEIC", "HN", "HPC", "HR", "HTML", "HTTP", "HTTPS", "IAM", "ID",
     "IDE", "IEEE", "IEEE-754", "II", "III", "INFO", "IO", "IP", "IPI", "IPTC", "ISO", "IV",
     "JSON", "JSONL", "JWT", "KB", "KIB", "KPI", "LEI", "LLC", "LLM", "L1", "L2", "MAC",
@@ -111,7 +114,7 @@ COMMON_ACRONYMS = {
     "SSO", "SSRF", "STUB", "SVG", "SYNC", "TB", "TBD", "TCP", "TEXT", "TGA", "TIB", "TIC",
     "TLS", "TODO", "TOC", "TOML", "TP", "TRIZ", "TSV", "TTL", "UI", "UK", "URI", "URL",
     "US", "USA", "USB", "USD", "UTC", "UTF", "UTF-8", "UTF-16", "UTXO", "UUID", "V1", "V2",
-    "V4", "VIP", "VM", "VPC", "VWAP", "WARN", "WASM", "WIN", "WMT", "XML", "XSS", "YAGNI",
+    "V4", "VIP", "VM", "VPC", "VPS", "VWAP", "WARN", "WASM", "WIN", "WMT", "XML", "XSS", "YAGNI",
     "YAML",
 }
 
@@ -781,6 +784,398 @@ def _audit_ast_cli_and_symbols(
     return findings
 
 
+_PYTHON_BUILTINS = set(dir(builtins))
+_PYTHON_MODULE_DUNDERS = {
+    "__name__",
+    "__file__",
+    "__doc__",
+    "__package__",
+    "__spec__",
+    "__loader__",
+    "__cached__",
+    "__annotations__",
+    "__builtins__",
+    "__all__",
+    "__debug__",
+    "__class__",
+}
+
+
+def _collect_pattern_names(node: ast.AST, out: set[str]) -> None:
+    """Collect bound target names from assignment, loop, with, or match patterns."""
+    if isinstance(node, ast.Name):
+        out.add(node.id)
+    elif isinstance(node, (ast.Tuple, ast.List)):
+        for elt in node.elts:
+            _collect_pattern_names(elt, out)
+    elif isinstance(node, ast.Starred):
+        _collect_pattern_names(node.value, out)
+    elif hasattr(ast, "MatchAs") and isinstance(node, ast.MatchAs):
+        if node.name:
+            out.add(node.name)
+        if node.pattern is not None:
+            _collect_pattern_names(node.pattern, out)
+    elif hasattr(ast, "MatchOr") and isinstance(node, ast.MatchOr):
+        for pat in node.patterns:
+            _collect_pattern_names(pat, out)
+    elif hasattr(ast, "MatchSequence") and isinstance(node, ast.MatchSequence):
+        for pat in node.patterns:
+            _collect_pattern_names(pat, out)
+    elif hasattr(ast, "MatchMapping") and isinstance(node, ast.MatchMapping):
+        for pat in node.patterns:
+            _collect_pattern_names(pat, out)
+        if node.rest:
+            out.add(node.rest)
+    elif hasattr(ast, "MatchClass") and isinstance(node, ast.MatchClass):
+        for pat in node.patterns:
+            _collect_pattern_names(pat, out)
+        for pat in node.kwd_patterns:
+            _collect_pattern_names(pat, out)
+    elif hasattr(ast, "MatchStar") and isinstance(node, ast.MatchStar):
+        if node.name:
+            out.add(node.name)
+
+
+def _is_constant_bool(expr: ast.AST) -> bool | None:
+    if isinstance(expr, ast.Constant) and isinstance(expr.value, (bool, int, type(None))):
+        return bool(expr.value)
+    return None
+
+
+def _precollect_scope_bindings(stmts: list[ast.stmt], out: set[str], globals_: set[str], nonlocals: set[str]) -> None:
+    """Pre-collect bindings in a module/class/function scope without crossing into nested scopes."""
+    for stmt in stmts:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            out.add(stmt.name)
+        elif isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                out.add(alias.asname or alias.name.split(".")[0])
+        elif isinstance(stmt, ast.ImportFrom):
+            for alias in stmt.names:
+                if alias.name != "*":
+                    out.add(alias.asname or alias.name)
+        elif isinstance(stmt, ast.Assign):
+            for tgt in stmt.targets:
+                _collect_pattern_names(tgt, out)
+        elif isinstance(stmt, ast.AugAssign):
+            _collect_pattern_names(stmt.target, out)
+        elif isinstance(stmt, ast.AnnAssign):
+            _collect_pattern_names(stmt.target, out)
+        elif isinstance(stmt, (ast.For, ast.AsyncFor)):
+            _collect_pattern_names(stmt.target, out)
+            _precollect_scope_bindings(stmt.body, out, globals_, nonlocals)
+            _precollect_scope_bindings(stmt.orelse, out, globals_, nonlocals)
+        elif isinstance(stmt, ast.While):
+            _precollect_scope_bindings(stmt.body, out, globals_, nonlocals)
+            _precollect_scope_bindings(stmt.orelse, out, globals_, nonlocals)
+        elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+            for item in stmt.items:
+                if item.optional_vars is not None:
+                    _collect_pattern_names(item.optional_vars, out)
+            _precollect_scope_bindings(stmt.body, out, globals_, nonlocals)
+        elif isinstance(stmt, ast.If):
+            c_val = _is_constant_bool(stmt.test)
+            if c_val is not False:
+                _precollect_scope_bindings(stmt.body, out, globals_, nonlocals)
+            if c_val is not True:
+                _precollect_scope_bindings(stmt.orelse, out, globals_, nonlocals)
+        elif isinstance(stmt, ast.Try) or (hasattr(ast, "TryStar") and isinstance(stmt, ast.TryStar)):
+            _precollect_scope_bindings(stmt.body, out, globals_, nonlocals)
+            for handler in stmt.handlers:
+                # ExceptHandler.name is scoped strictly to handler.body in Python 3,
+                # but assignments inside handler.body bind in the enclosing scope.
+                _precollect_scope_bindings(handler.body, out, globals_, nonlocals)
+            _precollect_scope_bindings(stmt.orelse, out, globals_, nonlocals)
+            _precollect_scope_bindings(stmt.finalbody, out, globals_, nonlocals)
+        elif hasattr(ast, "Match") and isinstance(stmt, ast.Match):
+            for case in stmt.cases:
+                _collect_pattern_names(case.pattern, out)
+                _precollect_scope_bindings(case.body, out, globals_, nonlocals)
+        elif isinstance(stmt, ast.Global):
+            globals_.update(stmt.names)
+        elif isinstance(stmt, ast.Nonlocal):
+            nonlocals.update(stmt.names)
+
+
+def _collect_walrus_names(node: ast.AST, out: set[str]) -> None:
+    """Collect NamedExpr (:=) targets within the current non-comprehension scope."""
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        if isinstance(child, ast.NamedExpr):
+            out.add(child.target.id)
+        _collect_walrus_names(child, out)
+
+
+def check_python_lexical_scope(py_path: Path) -> list[dict[str, Any]]:
+    """Walk Python AST lexical scopes and return unbound Load() name findings."""
+    try:
+        source = py_path.read_text(encoding="utf-8", errors="replace")
+        tree = ast.parse(source, filename=str(py_path))
+    except (OSError, SyntaxError):
+        return []
+
+    future_annotations = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            if node.module == "__future__" and any(a.name == "annotations" for a in node.names):
+                future_annotations = True
+            if any(a.name == "*" for a in node.names):
+                return []
+
+    findings: list[dict[str, Any]] = []
+    seen_unbound: set[tuple[int, str]] = set()
+
+    # Scope entries: (kind, bound_names) where kind in {"module", "class", "function", "comprehension"}
+    scopes: list[tuple[str, set[str]]] = []
+
+    def is_bound(name: str) -> bool:
+        if name in _PYTHON_BUILTINS or name in _PYTHON_MODULE_DUNDERS:
+            return True
+        for idx in range(len(scopes) - 1, -1, -1):
+            kind, bound = scopes[idx]
+            # Python class bodies do not form an enclosing lexical scope for nested functions/lambdas/comprehensions.
+            if kind == "class" and idx < len(scopes) - 1:
+                continue
+            if name in bound:
+                return True
+        return False
+
+    def bind_in_nearest_non_comp(name: str) -> None:
+        for idx in range(len(scopes) - 1, -1, -1):
+            kind, bound = scopes[idx]
+            if kind != "comprehension":
+                bound.add(name)
+                return
+
+    def walk_expr(node: ast.AST) -> None:
+        if isinstance(node, ast.Name):
+            if isinstance(node.ctx, ast.Load) and not is_bound(node.id):
+                key = (node.lineno, node.id)
+                if key not in seen_unbound:
+                    seen_unbound.add(key)
+                    findings.append({"line": node.lineno, "name": node.id})
+            return
+        if isinstance(node, ast.NamedExpr):
+            walk_expr(node.value)
+            bind_in_nearest_non_comp(node.target.id)
+            return
+        if isinstance(node, ast.Lambda):
+            for d in node.args.defaults:
+                walk_expr(d)
+            for kd in node.args.kw_defaults:
+                if kd is not None:
+                    walk_expr(kd)
+            param_names = _extract_arg_names(node.args)
+            scopes.append(("function", param_names))
+            walk_expr(node.body)
+            scopes.pop()
+            return
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            gens = node.generators
+            if gens:
+                walk_expr(gens[0].iter)
+            comp_bound: set[str] = set()
+            scopes.append(("comprehension", comp_bound))
+            for idx, gen in enumerate(gens):
+                if idx > 0:
+                    walk_expr(gen.iter)
+                _collect_pattern_names(gen.target, comp_bound)
+                for cond in gen.ifs:
+                    walk_expr(cond)
+            if isinstance(node, ast.DictComp):
+                walk_expr(node.key)
+                walk_expr(node.value)
+            else:
+                walk_expr(node.elt)
+            scopes.pop()
+            return
+        for child in ast.iter_child_nodes(node):
+            walk_expr(child)
+
+    def _extract_arg_names(args: ast.arguments) -> set[str]:
+        names: set[str] = set()
+        for a in list(args.posonlyargs) + list(args.args) + list(args.kwonlyargs):
+            names.add(a.arg)
+        if args.vararg is not None:
+            names.add(args.vararg.arg)
+        if args.kwarg is not None:
+            names.add(args.kwarg.arg)
+        return names
+
+    def _walk_annotations_if_live(args: ast.arguments, returns: ast.AST | None) -> None:
+        if future_annotations:
+            return
+        for a in list(args.posonlyargs) + list(args.args) + list(args.kwonlyargs):
+            if a.annotation is not None:
+                walk_expr(a.annotation)
+        if args.vararg is not None and args.vararg.annotation is not None:
+            walk_expr(args.vararg.annotation)
+        if args.kwarg is not None and args.kwarg.annotation is not None:
+            walk_expr(args.kwarg.annotation)
+        if returns is not None:
+            walk_expr(returns)
+
+    def walk_stmts(stmts: list[ast.stmt]) -> None:
+        for stmt in stmts:
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                for dec in stmt.decorator_list:
+                    walk_expr(dec)
+                for d in stmt.args.defaults:
+                    walk_expr(d)
+                for kd in stmt.args.kw_defaults:
+                    if kd is not None:
+                        walk_expr(kd)
+                _walk_annotations_if_live(stmt.args, stmt.returns)
+                fn_bound = _extract_arg_names(stmt.args)
+                fn_globals: set[str] = set()
+                fn_nonlocals: set[str] = set()
+                _precollect_scope_bindings(stmt.body, fn_bound, fn_globals, fn_nonlocals)
+                for s in stmt.body:
+                    _collect_walrus_names(s, fn_bound)
+                fn_bound.difference_update(fn_globals)
+                fn_bound.difference_update(fn_nonlocals)
+                scopes.append(("function", fn_bound))
+                walk_stmts(stmt.body)
+                scopes.pop()
+            elif isinstance(stmt, ast.ClassDef):
+                for dec in stmt.decorator_list:
+                    walk_expr(dec)
+                for base in stmt.bases:
+                    walk_expr(base)
+                for kw in stmt.keywords:
+                    walk_expr(kw.value)
+                cls_bound: set[str] = set()
+                cls_globals: set[str] = set()
+                cls_nonlocals: set[str] = set()
+                _precollect_scope_bindings(stmt.body, cls_bound, cls_globals, cls_nonlocals)
+                for s in stmt.body:
+                    _collect_walrus_names(s, cls_bound)
+                scopes.append(("class", cls_bound))
+                walk_stmts(stmt.body)
+                scopes.pop()
+            elif isinstance(stmt, ast.If):
+                walk_expr(stmt.test)
+                c_val = _is_constant_bool(stmt.test)
+                if c_val is not False:
+                    walk_stmts(stmt.body)
+                if c_val is not True:
+                    walk_stmts(stmt.orelse)
+            elif isinstance(stmt, (ast.For, ast.AsyncFor)):
+                walk_expr(stmt.iter)
+                walk_stmts(stmt.body)
+                walk_stmts(stmt.orelse)
+            elif isinstance(stmt, ast.While):
+                walk_expr(stmt.test)
+                walk_stmts(stmt.body)
+                walk_stmts(stmt.orelse)
+            elif isinstance(stmt, (ast.With, ast.AsyncWith)):
+                for item in stmt.items:
+                    walk_expr(item.context_expr)
+                walk_stmts(stmt.body)
+            elif isinstance(stmt, ast.Try) or (hasattr(ast, "TryStar") and isinstance(stmt, ast.TryStar)):
+                walk_stmts(stmt.body)
+                for handler in stmt.handlers:
+                    if handler.type is not None:
+                        walk_expr(handler.type)
+                    if handler.name:
+                        scopes.append(("function", {handler.name}))
+                        walk_stmts(handler.body)
+                        scopes.pop()
+                    else:
+                        walk_stmts(handler.body)
+                walk_stmts(stmt.orelse)
+                walk_stmts(stmt.finalbody)
+            elif hasattr(ast, "Match") and isinstance(stmt, ast.Match):
+                walk_expr(stmt.subject)
+                for case in stmt.cases:
+                    if case.guard is not None:
+                        walk_expr(case.guard)
+                    walk_stmts(case.body)
+            elif isinstance(stmt, ast.AnnAssign):
+                if not future_annotations:
+                    walk_expr(stmt.annotation)
+                if stmt.value is not None:
+                    walk_expr(stmt.value)
+            elif isinstance(stmt, ast.Assign):
+                walk_expr(stmt.value)
+                for tgt in stmt.targets:
+                    if isinstance(tgt, (ast.Attribute, ast.Subscript)):
+                        walk_expr(tgt.value)
+                        if isinstance(tgt, ast.Subscript):
+                            walk_expr(tgt.slice)
+            elif isinstance(stmt, ast.AugAssign):
+                if isinstance(stmt.target, (ast.Attribute, ast.Subscript)):
+                    walk_expr(stmt.target.value)
+                    if isinstance(stmt.target, ast.Subscript):
+                        walk_expr(stmt.target.slice)
+                elif isinstance(stmt.target, ast.Name) and not is_bound(stmt.target.id):
+                    key = (stmt.lineno, stmt.target.id)
+                    if key not in seen_unbound:
+                        seen_unbound.add(key)
+                        findings.append({"line": stmt.lineno, "name": stmt.target.id})
+                walk_expr(stmt.value)
+            elif isinstance(stmt, ast.Delete):
+                for tgt in stmt.targets:
+                    if isinstance(tgt, (ast.Attribute, ast.Subscript)):
+                        walk_expr(tgt)
+            elif isinstance(stmt, (ast.Import, ast.ImportFrom, ast.Global, ast.Nonlocal, ast.Pass, ast.Break, ast.Continue)):
+                continue
+            else:
+                for child in ast.iter_child_nodes(stmt):
+                    walk_expr(child)
+
+    mod_bound: set[str] = set()
+    mod_globals: set[str] = set()
+    mod_nonlocals: set[str] = set()
+    _precollect_scope_bindings(tree.body, mod_bound, mod_globals, mod_nonlocals)
+    for s in tree.body:
+        _collect_walrus_names(s, mod_bound)
+    scopes.append(("module", mod_bound))
+    walk_stmts(tree.body)
+    scopes.pop()
+    return findings
+
+
+def _audit_gcloud_args_flags(
+    text: str,
+    non_fenced: list[tuple[int, str]],
+) -> list[str]:
+    """Flag repeated standalone --flag tokens inside `gcloud ... --args` strings."""
+    findings: list[str] = []
+    seen: set[tuple[int, str]] = set()
+    candidates: list[tuple[int, str]] = []
+    for lineno, line in non_fenced:
+        for span_match in INLINE_BACKTICK_RE.finditer(line):
+            candidates.append((lineno, span_match.group(1)))
+    candidates.extend(_extract_fenced_shell_commands(text))
+
+    gcloud_re = re.compile(r"\bgcloud\b")
+    args_val_re = re.compile(r'--args(?:\s*=|\s+)(?:"([^"]*)"|\'([^\']*)\'|([^\s\\]+))')
+    standalone_flag_re = re.compile(r"^(--[A-Za-z0-9][A-Za-z0-9_-]*)$")
+
+    for lineno, cmd in candidates:
+        if not gcloud_re.search(cmd):
+            continue
+        for am in args_val_re.finditer(cmd):
+            raw_val = am.group(1) if am.group(1) is not None else (am.group(2) if am.group(2) is not None else (am.group(3) or ""))
+            tokens = [t.strip() for t in re.split(r"[,\s]+", raw_val) if t.strip()]
+            counts: dict[str, int] = {}
+            for tok in tokens:
+                fm = standalone_flag_re.match(tok)
+                if fm:
+                    fl = fm.group(1)
+                    counts[fl] = counts.get(fl, 0) + 1
+            for fl, cnt in sorted(counts.items()):
+                if cnt >= 2 and (lineno, fl) not in seen:
+                    seen.add((lineno, fl))
+                    findings.append(
+                        f"DUPLICATE_GCLOUD_ARGS_FLAG (line {lineno}): Repeated standalone flag '{fl}' "
+                        f"in gcloud --args ({cnt}x); use '{fl}=val' syntax."
+                    )
+    return findings
+
+
 def load_ignore_globs(repo_root: Path, extra_globs: list[str] | None = None) -> list[str]:
     """Load runtime-file ignore globs from optional .tripsitterignore plus CLI flags."""
     patterns: list[str] = []
@@ -799,11 +1194,593 @@ def is_ignored_path(rel_path: str, ignore_globs: list[str]) -> bool:
     return any(fnmatch.fnmatch(rel_path, pattern) for pattern in ignore_globs)
 
 
+def _strip_yaml_scalar(raw: str) -> str:
+    val = raw.strip()
+    if len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
+        return val[1:-1]
+    return val
+
+
+def _parse_yaml_flow_list(raw: str) -> list[str]:
+    inner = raw.strip()
+    if inner.startswith("[") and inner.endswith("]"):
+        inner = inner[1:-1].strip()
+    if not inner:
+        return []
+    return [_strip_yaml_scalar(part) for part in next(csv.reader([inner], skipinitialspace=True)) if part.strip()]
+
+
+def _normalize_stale_pattern_item(raw: Any) -> dict[str, Any] | None:
+    if isinstance(raw, dict):
+        pat = str(raw.get("pattern") or "")
+        if not pat:
+            return None
+        exempt = [str(x) for x in (raw.get("scope_exempt") or []) if str(x).strip()]
+        return {"pattern": pat, "scope_exempt": exempt}
+    pat = str(raw)
+    return {"pattern": pat, "scope_exempt": []} if pat else None
+
+
+def _load_sibling_manifest(
+    repo_root: Path,
+    manifest_path: Path | None = None,
+) -> tuple[Path | None, list[dict[str, Any]], list[str]]:
+    """Load .tripsitter_siblings.yml/.json using Python stdlib only."""
+    errors: list[str] = []
+    target: Path | None = manifest_path
+    if target is None:
+        for candidate_name in (".tripsitter_siblings.yml", ".tripsitter_siblings.json"):
+            cand = repo_root / candidate_name
+            if cand.is_file():
+                target = cand
+                break
+    if target is None or not target.is_file():
+        return None, [], errors
+
+    raw_text = target.read_text(encoding="utf-8", errors="replace")
+    if target.suffix.lower() == ".json" or raw_text.lstrip().startswith("{"):
+        try:
+            data = json.loads(raw_text)
+        except json.JSONDecodeError as exc:
+            return target, [], [f"SIBLING_MANIFEST_ERROR: Invalid JSON in `{target.name}`: {exc}"]
+        raw_groups = data.get("groups") if isinstance(data, dict) else []
+        if not isinstance(raw_groups, list):
+            return target, [], [f"SIBLING_MANIFEST_ERROR: `groups` must be a list in `{target.name}`."]
+        groups: list[dict[str, Any]] = []
+        for g in raw_groups:
+            if isinstance(g, dict):
+                norm_pats = [
+                    item
+                    for item in (_normalize_stale_pattern_item(x) for x in (g.get("forbidden_stale_patterns") or []))
+                    if item is not None
+                ]
+                groups.append(
+                    {
+                        "name": str(g.get("name") or "unnamed"),
+                        "files": [str(x) for x in (g.get("files") or []) if str(x).strip()],
+                        "forbidden_stale_patterns": norm_pats,
+                    }
+                )
+        return target, groups, errors
+
+    # Simple stdlib YAML subset parser for `groups: [{name, files, forbidden_stale_patterns}]`
+    # and optional `sibling_groups:` + top-level `forbidden_stale_patterns:`.
+    groups = []
+    top_patterns: list[dict[str, Any]] = []
+    sibling_group_list: list[dict[str, Any]] = []
+    section = ""
+    current_group: dict[str, Any] | None = None
+    active_list_key: str | None = None
+    active_pat_item: dict[str, Any] | None = None
+    in_scope_exempt = False
+    for raw_line in raw_text.splitlines():
+        if not raw_line.strip() or raw_line.lstrip().startswith("#"):
+            continue
+        indent = len(raw_line) - len(raw_line.lstrip())
+        stripped = raw_line.strip()
+        if indent == 0 and stripped.endswith(":") and not stripped.startswith("- "):
+            section = stripped[:-1].strip()
+            current_group = None
+            active_list_key = None
+            active_pat_item = None
+            in_scope_exempt = False
+            continue
+        if section == "groups":
+            if stripped.startswith("- "):
+                item_rest = stripped[2:].strip()
+                if item_rest.startswith("{") and item_rest.endswith("}"):
+                    try:
+                        flow_obj = json.loads(item_rest)
+                        if isinstance(flow_obj, dict):
+                            norm_pats = [
+                                item
+                                for item in (
+                                    _normalize_stale_pattern_item(x)
+                                    for x in (flow_obj.get("forbidden_stale_patterns") or [])
+                                )
+                                if item is not None
+                            ]
+                            groups.append(
+                                {
+                                    "name": str(flow_obj.get("name") or "unnamed"),
+                                    "files": [str(x) for x in (flow_obj.get("files") or []) if str(x).strip()],
+                                    "forbidden_stale_patterns": norm_pats,
+                                }
+                            )
+                        continue
+                    except json.JSONDecodeError:
+                        pass
+                if ":" in item_rest and (indent <= 2 or active_list_key is None):
+                    current_group = {"name": "unnamed", "files": [], "forbidden_stale_patterns": []}
+                    groups.append(current_group)
+                    active_list_key = None
+                    active_pat_item = None
+                    in_scope_exempt = False
+                    k, v = item_rest.split(":", 1)
+                    k, v = k.strip(), v.strip()
+                    if k == "name":
+                        current_group["name"] = _strip_yaml_scalar(v)
+                    elif k in ("files", "forbidden_stale_patterns"):
+                        if v.startswith("["):
+                            vals = _parse_yaml_flow_list(v)
+                            current_group[k] = (
+                                [{"pattern": x, "scope_exempt": []} for x in vals]
+                                if k == "forbidden_stale_patterns"
+                                else vals
+                            )
+                        elif not v:
+                            active_list_key = k
+                        else:
+                            val = _strip_yaml_scalar(v)
+                            current_group[k] = (
+                                [{"pattern": val, "scope_exempt": []}]
+                                if k == "forbidden_stale_patterns"
+                                else [val]
+                            )
+                    continue
+                if current_group is not None and active_list_key is not None:
+                    if active_list_key == "files":
+                        current_group["files"].append(_strip_yaml_scalar(item_rest))
+                    elif active_list_key == "forbidden_stale_patterns":
+                        if in_scope_exempt and active_pat_item is not None and ":" not in item_rest:
+                            active_pat_item["scope_exempt"].append(_strip_yaml_scalar(item_rest))
+                        elif item_rest.startswith("pattern:"):
+                            in_scope_exempt = False
+                            active_pat_item = {
+                                "pattern": _strip_yaml_scalar(item_rest.split(":", 1)[1]),
+                                "scope_exempt": [],
+                            }
+                            current_group["forbidden_stale_patterns"].append(active_pat_item)
+                        else:
+                            in_scope_exempt = False
+                            active_pat_item = {"pattern": _strip_yaml_scalar(item_rest), "scope_exempt": []}
+                            current_group["forbidden_stale_patterns"].append(active_pat_item)
+                    continue
+            if current_group is not None and ":" in stripped:
+                k, v = stripped.split(":", 1)
+                k, v = k.strip(), v.strip()
+                if k == "name":
+                    current_group["name"] = _strip_yaml_scalar(v)
+                    active_list_key = None
+                    in_scope_exempt = False
+                elif k in ("files", "forbidden_stale_patterns"):
+                    in_scope_exempt = False
+                    active_pat_item = None
+                    if v.startswith("["):
+                        vals = _parse_yaml_flow_list(v)
+                        current_group[k] = (
+                            [{"pattern": x, "scope_exempt": []} for x in vals]
+                            if k == "forbidden_stale_patterns"
+                            else vals
+                        )
+                        active_list_key = None
+                    elif not v:
+                        active_list_key = k
+                    else:
+                        val = _strip_yaml_scalar(v)
+                        current_group[k] = (
+                            [{"pattern": val, "scope_exempt": []}]
+                            if k == "forbidden_stale_patterns"
+                            else [val]
+                        )
+                        active_list_key = None
+                elif k == "scope_exempt" and active_pat_item is not None:
+                    if v.startswith("["):
+                        active_pat_item["scope_exempt"].extend(_parse_yaml_flow_list(v))
+                        in_scope_exempt = False
+                    elif not v:
+                        in_scope_exempt = True
+                    else:
+                        active_pat_item["scope_exempt"].append(_strip_yaml_scalar(v))
+                        in_scope_exempt = False
+        elif section == "sibling_groups":
+            if indent == 2 and stripped.endswith(":") and not stripped.startswith("- "):
+                current_group = {"name": stripped[:-1].strip(), "files": [], "forbidden_stale_patterns": []}
+                sibling_group_list.append(current_group)
+                active_list_key = None
+            elif current_group is not None:
+                if stripped.startswith("- ") and active_list_key == "files":
+                    current_group["files"].append(_strip_yaml_scalar(stripped[2:]))
+                elif stripped.startswith("files:"):
+                    v = stripped.split(":", 1)[1].strip()
+                    if v.startswith("["):
+                        current_group["files"] = _parse_yaml_flow_list(v)
+                        active_list_key = None
+                    else:
+                        active_list_key = "files"
+                elif ":" in stripped and not stripped.startswith("- "):
+                    active_list_key = None
+        elif section == "forbidden_stale_patterns":
+            if stripped.startswith("- "):
+                rest = stripped[2:].strip()
+                if in_scope_exempt and active_pat_item is not None and indent >= 4 and ":" not in rest:
+                    active_pat_item["scope_exempt"].append(_strip_yaml_scalar(rest))
+                elif rest.startswith("pattern:"):
+                    in_scope_exempt = False
+                    active_pat_item = {
+                        "pattern": _strip_yaml_scalar(rest.split(":", 1)[1]),
+                        "scope_exempt": [],
+                    }
+                    top_patterns.append(active_pat_item)
+                elif ":" not in rest:
+                    in_scope_exempt = False
+                    active_pat_item = {"pattern": _strip_yaml_scalar(rest), "scope_exempt": []}
+                    top_patterns.append(active_pat_item)
+            elif stripped.startswith("pattern:"):
+                in_scope_exempt = False
+                active_pat_item = {
+                    "pattern": _strip_yaml_scalar(stripped.split(":", 1)[1]),
+                    "scope_exempt": [],
+                }
+                top_patterns.append(active_pat_item)
+            elif stripped.startswith("scope_exempt:") and active_pat_item is not None:
+                v = stripped.split(":", 1)[1].strip()
+                if v.startswith("["):
+                    active_pat_item["scope_exempt"].extend(_parse_yaml_flow_list(v))
+                    in_scope_exempt = False
+                elif not v:
+                    in_scope_exempt = True
+                else:
+                    active_pat_item["scope_exempt"].append(_strip_yaml_scalar(v))
+                    in_scope_exempt = False
+
+    if sibling_group_list and not groups:
+        for sg in sibling_group_list:
+            sg["forbidden_stale_patterns"] = [dict(p) for p in top_patterns]
+            groups.append(sg)
+    return target, groups, errors
+
+
+def _audit_sibling_manifest(
+    rel_doc: str,
+    repo_root: Path,
+    manifest_path: Path | None = None,
+) -> tuple[list[str], bool]:
+    """Check sibling groups for forbidden_stale_patterns and return (findings, has_sibling_changes)."""
+    _, groups, load_errors = _load_sibling_manifest(repo_root, manifest_path)
+    findings = list(load_errors)
+    has_sibling_changes = False
+    for grp in groups:
+        grp_files = grp.get("files") or []
+        if rel_doc not in grp_files:
+            continue
+        patterns = grp.get("forbidden_stale_patterns") or []
+        for sib_rel in grp_files:
+            if sib_rel == rel_doc:
+                continue
+            sib_path = repo_root / sib_rel
+            if not sib_path.is_file():
+                continue
+            sib_text = sib_path.read_text(encoding="utf-8", errors="replace")
+            for pat_entry in patterns:
+                if isinstance(pat_entry, dict):
+                    pat = str(pat_entry.get("pattern") or "")
+                    exempt = set(pat_entry.get("scope_exempt") or [])
+                else:
+                    pat = str(pat_entry)
+                    exempt = set()
+                if not pat or sib_rel in exempt:
+                    continue
+                try:
+                    rx = re.compile(pat)
+                except re.error:
+                    rx = re.compile(re.escape(pat))
+                for lineno, line in enumerate(sib_text.splitlines(), start=1):
+                    if rx.search(line):
+                        has_sibling_changes = True
+                        findings.append(
+                            f"STALE_SIBLING_CLAIM (group '{grp['name']}', file '{sib_rel}', line {lineno}): "
+                            f"Matches forbidden stale pattern '{pat}'."
+                        )
+                        break
+    return findings, has_sibling_changes
+
+
+def _count_sentence_words_findings(
+    non_fenced: list[tuple[int, str]],
+    max_sentence_words: int,
+) -> list[str]:
+    """Check prose sentence lengths, counting backtick code spans as 1 word."""
+    if max_sentence_words <= 0:
+        return []
+    findings: list[str] = []
+    para_lines: list[tuple[int, str]] = []
+
+    def check_buf() -> None:
+        if not para_lines:
+            return
+        start_ln = para_lines[0][0]
+        joined = " ".join(ln_txt for _, ln_txt in para_lines)
+        joined = re.sub(r"`[^`]+`", "CODE_SPAN", joined)
+        joined = re.sub(r"!?\[([^\]]*)\]\([^)]+\)", r"\1", joined)
+        for abbr in ("e.g.", "i.e.", "U.S.", "U.K.", "vs.", "etc.", "No.", "Dr.", "Mr.", "Ms.", "Fig.", "Sec."):
+            joined = joined.replace(abbr, abbr.replace(".", "_DOT_"))
+        joined = re.sub(r"(\d)\.(\d)", r"\1_DOT_\2", joined)
+        joined = re.sub(r"\b([A-Za-z])\.([A-Za-z])\.", r"\1_DOT_\2_DOT_", joined)
+        for sent in re.split(r"(?<=[.!?])\s+", joined):
+            words = [w for w in sent.split() if w]
+            if len(words) > max_sentence_words:
+                findings.append(
+                    f"LONG_SENTENCE (line {start_ln}): Sentence has {len(words)} words "
+                    f"(cap: {max_sentence_words}). Split into concise statements."
+                )
+
+    for lineno, line in non_fenced:
+        stripped = line.strip()
+        is_non_prose = (
+            not stripped
+            or stripped.startswith(("#", "|", "-", "*", ">", "---"))
+            or re.match(r"^\d+\.\s", stripped) is not None
+        )
+        if is_non_prose:
+            check_buf()
+            para_lines = []
+        else:
+            para_lines.append((lineno, stripped))
+    check_buf()
+    return findings
+
+
+def _expand_glossary_term_variants(raw_term: str) -> set[str]:
+    """Normalize slash pairs, parenthetical aliases, ranges (SK-1..SK-4), and multi-word tags."""
+    t = raw_term.strip()
+    variants: set[str] = set()
+    paren_matches = re.findall(r"\(([^)]+)\)", t)
+    base = re.sub(r"\([^)]*\)", "", t).strip()
+    parts = [p.strip().strip("`") for p in re.split(r"\s*/\s*", base) if p.strip()]
+    for part in parts:
+        variants.add(part)
+    for pm in paren_matches:
+        pm_clean = pm.strip().strip("`[]<>")
+        if pm_clean:
+            variants.add(pm_clean)
+
+    expanded: set[str] = set()
+    for v in variants:
+        expanded.add(v)
+        rm = re.match(r"^(.*?)(\d+)\s*\.\.\s*(?:\1)?(\d+)$", v)
+        if rm:
+            prefix, s_str, e_str = rm.group(1), rm.group(2), rm.group(3)
+            s_i, e_i = int(s_str), int(e_str)
+            width = len(s_str)
+            if 0 <= e_i - s_i <= 200:
+                for num in range(s_i, e_i + 1):
+                    expanded.add(f"{prefix}{num:0{width}d}")
+    return {v for v in expanded if v}
+
+
+def _parse_glossary_tables(
+    sections: list[dict[str, Any]],
+    glossary_heading_regex: str,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
+    """Parse 2-col and 4-col glossary tables in sections matching `glossary_heading_regex`."""
+    try:
+        heading_rx = re.compile(glossary_heading_regex)
+    except re.error as exc:
+        return [], [], [f"GLOSSARY_REGEX_ERROR: Invalid --glossary-heading-regex: {exc}"]
+
+    glossary_secs = [s for s in sections if heading_rx.search(s["heading"])]
+    entries: list[dict[str, Any]] = []
+    for gs in glossary_secs:
+        in_table = False
+        header_seen = False
+        for rel_idx, ln in enumerate(gs["content"].splitlines()):
+            st = ln.strip()
+            if st.startswith("|") and "|" in st[1:]:
+                if all(c in "|-: " for c in st):
+                    continue
+                if not in_table or not header_seen:
+                    in_table = True
+                    header_seen = True
+                    continue
+                cells = [c.strip() for c in st.strip("|").split("|")]
+                pairs: list[tuple[str, str]] = []
+                if len(cells) >= 4:
+                    if cells[0]:
+                        pairs.append((cells[0], cells[1]))
+                    if cells[2]:
+                        pairs.append((cells[2], cells[3]))
+                elif len(cells) >= 2 and cells[0]:
+                    pairs.append((cells[0], cells[1]))
+                for term_cell, def_cell in pairs:
+                    variants = _expand_glossary_term_variants(term_cell)
+                    entries.append(
+                        {
+                            "raw": term_cell,
+                            "variants": variants,
+                            "definition": def_cell,
+                            "line": gs["start_line"] + rel_idx,
+                        }
+                    )
+            else:
+                in_table = False
+                header_seen = False
+    return glossary_secs, entries, []
+
+
+def _audit_glossary(
+    text: str,
+    glossary_heading_regex: str,
+) -> list[str]:
+    """Verify bidirectional glossary coverage and first-use acronym expansion order."""
+    sections = parse_markdown_sections(text)
+    glossary_secs, entries, parse_errors = _parse_glossary_tables(sections, glossary_heading_regex)
+    if parse_errors:
+        return parse_errors
+
+    findings: list[str] = []
+    glossary_sec_idxs = {s["index"] for s in glossary_secs}
+    body_sections = [s for s in sections if s["index"] not in glossary_sec_idxs]
+    body_text = "\n".join(s["content"] for s in body_sections) if body_sections else text
+
+    # Build searchable text of other glossary definitions so cross-referenced terms count as used
+    all_defs = [e["definition"] for e in entries]
+    glossary_variants_all: set[str] = set()
+    for idx, entry in enumerate(entries):
+        glossary_variants_all.update(entry["variants"])
+        other_defs = "\n".join(d for j, d in enumerate(all_defs) if j != idx)
+        search_corpus = body_text + "\n" + other_defs
+        used = False
+        for v in entry["variants"]:
+            if v.endswith("*"):
+                pat = r"(?<![A-Za-z0-9])" + re.escape(v[:-1]) + r"[A-Za-z0-9_.-]*"
+            elif v.startswith("*"):
+                pat = r"[A-Za-z0-9_.-]*" + re.escape(v[1:]) + r"(?![A-Za-z0-9])"
+            else:
+                pat = r"(?<![A-Za-z0-9])" + re.escape(v) + r"(?![A-Za-z0-9])"
+            if re.search(pat, search_corpus):
+                used = True
+                break
+        if not used:
+            findings.append(
+                f"UNUSED_GLOSSARY_TERM (line {entry['line']}): Glossary term {entry['raw']} is not referenced in the document."
+            )
+
+    # Check body prose (outside fenced code blocks and inline code) for missing / out-of-order / unexpanded acronyms
+    non_fenced_body = strip_fenced_code_blocks(body_text)
+    prose_lines: list[tuple[int, str]] = []
+    for _, line in non_fenced_body:
+        # Preserve (`ACRONYM`) expansions before stripping inline code spans
+        normalized = re.sub(r"\(\s*`([A-Z][A-Z0-9-]{1,12})`\s*\)", r"(\1)", line)
+        clean = strip_inline_code(normalized)
+        # Strip URLs and domain names like SAM.gov
+        clean = re.sub(r"https?://\S+", " ", clean)
+        clean = re.sub(r"\b[A-Za-z0-9_-]+\.(?:gov|org|com|io|net|edu|py|md|json|yml|yaml|csv|parquet)\b", " ", clean)
+        prose_lines.append((_, clean))
+    prose_joined = "\n".join(l for _, l in prose_lines)
+
+    # Map each acronym to its first Full Phrase (ACRONYM) expansion offset
+    expansion_re = re.compile(
+        r"([A-Za-z][A-Za-z0-9'-]*(?:\s+[A-Za-z][A-Za-z0-9'-]*){1,8})\s*\(\s*([A-Z][A-Z0-9-]{1,12})(?:\s*,[^)]*)?\s*\)"
+    )
+    first_expansion_pos: dict[str, tuple[int, int]] = {}
+    for m in expansion_re.finditer(prose_joined):
+        tok = m.group(2)
+        if tok not in first_expansion_pos:
+            first_expansion_pos[tok] = (m.start(1), m.start(2))
+
+    has_glossary = len(entries) > 0
+    seen_missing: set[str] = set()
+    seen_order: set[str] = set()
+
+    for m in ACRONYM_TOKEN_RE.finditer(prose_joined):
+        tok = m.group(1)
+        pos = m.start()
+        # Skip hyphen-bounded sub-tokens (e.g. GEX inside COMM-04-GEX)
+        if pos > 0 and prose_joined[pos - 1] == "-":
+            continue
+        if m.end() < len(prose_joined) and prose_joined[m.end()] == "-":
+            continue
+        if tok in COMMON_ACRONYMS:
+            continue
+
+        # Check out-of-order expansion
+        if tok in first_expansion_pos:
+            _, exp_paren_pos = first_expansion_pos[tok]
+            if pos < exp_paren_pos:
+                if tok not in seen_order:
+                    seen_order.add(tok)
+                    findings.append(
+                        f"OUT_OF_ORDER_ACRONYM: Acronym '{tok}' appears in prose before its `Full Phrase ({tok})` expansion."
+                    )
+                continue
+
+        in_glossary = (
+            tok in glossary_variants_all
+            or any((v.endswith("*") and tok.startswith(v[:-1])) for v in glossary_variants_all)
+            or any(tok in v.split() for v in glossary_variants_all)
+        )
+        if not in_glossary and tok not in first_expansion_pos and tok not in seen_missing:
+            seen_missing.add(tok)
+            if has_glossary:
+                findings.append(
+                    f"MISSING_GLOSSARY_TERM: Acronym '{tok}' is used in prose but missing from the glossary table."
+                )
+            else:
+                findings.append(
+                    f"UNEXPANDED_FIRST_ACRONYM: Acronym '{tok}' is used in prose without `Full Phrase ({tok})` expansion."
+                )
+
+    return findings
+
+
+def _collect_referenced_python_files(
+    text: str,
+    non_fenced: list[tuple[int, str]],
+    doc_path: Path,
+    repo_root: Path,
+    active_ignores: list[str],
+) -> list[Path]:
+    """Collect unique existing repo .py files referenced by the doc or modified in git diff."""
+    resolved_root = repo_root.resolve()
+    candidates: dict[str, Path] = {}
+
+    py_ref_re = re.compile(
+        r"(?<![A-Za-z0-9_./:-])([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.py)(?![A-Za-z0-9_.-])"
+    )
+    for _, line in non_fenced:
+        for span_match in INLINE_BACKTICK_RE.finditer(line):
+            span = span_match.group(1)
+            for match in py_ref_re.finditer(span):
+                rel_cand = match.group(1)
+                if is_ignored_path(rel_cand, active_ignores):
+                    continue
+                resolved = _resolve_repo_py_script(rel_cand, doc_path, repo_root)
+                if resolved is not None:
+                    rel_key = resolved.relative_to(resolved_root).as_posix()
+                    candidates[rel_key] = resolved
+
+    for _, raw_cmd in _extract_fenced_shell_commands(text):
+        for match in re.finditer(r"([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.py)\b", raw_cmd):
+            rel_cand = match.group(1)
+            if is_ignored_path(rel_cand, active_ignores):
+                continue
+            resolved = _resolve_repo_py_script(rel_cand, doc_path, repo_root)
+            if resolved is not None:
+                rel_key = resolved.relative_to(resolved_root).as_posix()
+                candidates[rel_key] = resolved
+
+    git_ctx = _inspect_git_diff_context(doc_path, repo_root)
+    for changed_rel in git_ctx.get("changed_files") or []:
+        if not changed_rel.endswith(".py") or is_ignored_path(changed_rel, active_ignores):
+            continue
+        p = (repo_root / changed_rel).resolve()
+        if p.is_file() and p.is_relative_to(resolved_root):
+            candidates[changed_rel] = p
+
+    return [candidates[k] for k in sorted(candidates)]
+
+
 def audit_document(
     doc_path: Path,
     repo_root: Path,
     max_paragraph_words: int = DEFAULT_MAX_PARAGRAPH_WORDS,
     ignore_globs: list[str] | None = None,
+    *,
+    check_glossary: bool = False,
+    glossary_heading_regex: str = DEFAULT_GLOSSARY_HEADING_REGEX,
+    max_sentence_words: int = 0,
+    sibling_manifest_path: Path | None = None,
 ) -> dict[str, Any]:
     """Run Key 1 deterministic audit on a single Markdown spec or doc."""
     if not doc_path.is_file():
@@ -930,11 +1907,34 @@ def audit_document(
 
     # 2. Deterministic Python AST CLI flag & symbol verification (0 LLM tokens)
     findings.extend(_audit_ast_cli_and_symbols(text, non_fenced, doc_path, repo_root, active_ignores))
+    findings.extend(_audit_gcloud_args_flags(text, non_fenced))
+
+    # 3. Python AST lexical scope checker on referenced / git-diff .py files
+    for py_file in _collect_referenced_python_files(text, non_fenced, doc_path, repo_root, active_ignores):
+        try:
+            rel_py = py_file.resolve().relative_to(resolved_repo_root).as_posix()
+        except ValueError:
+            rel_py = py_file.name
+        for item in check_python_lexical_scope(py_file):
+            findings.append(
+                f"UNBOUND_PYTHON_NAME (line {item['line']}): Name '{item['name']}' in `{rel_py}` "
+                "is not bound in enclosing scopes, builtins, or module dunders."
+            )
+
+    # 4. Sentence length & glossary checks (TS-1)
+    if max_sentence_words > 0:
+        findings.extend(_count_sentence_words_findings(non_fenced, max_sentence_words))
+    if check_glossary:
+        findings.extend(_audit_glossary(text, glossary_heading_regex))
 
     try:
         rel_doc_str = doc_path.resolve().relative_to(resolved_repo_root).as_posix()
     except ValueError:
         rel_doc_str = doc_path.name
+
+    # 5. Sibling manifest stale-claim check (TS-3)
+    sib_findings, sib_changed = _audit_sibling_manifest(rel_doc_str, repo_root, sibling_manifest_path)
+    findings.extend(sib_findings)
 
     status = "KEY 1: GROUNDED / GO" if not findings else "KEY 1: HALLUCINATION RISK / NO-GO"
     return {
@@ -943,6 +1943,7 @@ def audit_document(
         "ok": len(findings) == 0,
         "doc_path": rel_doc_str,
         "doc_sha256": doc_hash,
+        "has_sibling_changes": sib_changed,
         "findings": findings,
     }
 
@@ -1443,7 +2444,15 @@ def _load_prior_run_for_doc(
     rel_doc: str,
     runs_ledger_path: Path | None = None,
 ) -> dict[str, Any] | None:
-    ledger_file = runs_ledger_path or (repo_root / ".tripsitter" / "runs.jsonl")
+    if runs_ledger_path is not None:
+        ledger_file = runs_ledger_path
+    else:
+        env_ledger = (os.environ.get("TRIP_SITTER_RUNS_JSONL") or "").strip()
+        if env_ledger:
+            ep = Path(env_ledger)
+            ledger_file = ep if ep.is_absolute() else (repo_root / ep)
+        else:
+            ledger_file = repo_root / ".tripsitter" / "runs.jsonl"
     if not ledger_file.is_file():
         return None
     matched: dict[str, Any] | None = None
@@ -1976,6 +2985,7 @@ def plan_channels_and_slices(
     emit_slices_dir: Path | None = None,
     standard_paths: list[Path] | None = None,
     ignore_globs: list[str] | None = None,
+    sibling_manifest_path: Path | None = None,
 ) -> dict[str, Any]:
     """Build a zero-token deterministic channel routing, typed-node queue, model-tier, and section-slice plan."""
     try:
@@ -2013,6 +3023,9 @@ def plan_channels_and_slices(
         }
 
     git_ctx = _inspect_git_diff_context(doc_path, repo_root, diff_base=diff_base)
+    _, sib_changed = _audit_sibling_manifest(rel_doc, repo_root, sibling_manifest_path)
+    if sib_changed:
+        git_ctx["has_sibling_changes"] = True
     typed_nodes = extract_typed_nodes(
         doc_path,
         repo_root,
@@ -2102,17 +3115,26 @@ def plan_channels_and_slices(
         elif str(prior_run.get("doc_sha256") or "") != sha256_bytes(raw_text.encode("utf-8")):
             dirty_channels_from_edits.update(routed_required)
 
+        if git_ctx["has_sibling_changes"]:
+            dirty_channels_from_edits.add("SYNC")
+
+        seen_prior_channels: set[str] = set()
         for ch_entry in prior_run.get("channels") or []:
             if not isinstance(ch_entry, dict):
                 continue
             ch_name = str(ch_entry.get("channel") or "").upper()
             if ch_name not in ALL_KEY2_CHANNELS:
                 continue
+            seen_prior_channels.add(ch_name)
             ch_stat = str(ch_entry.get("status") or "GO").upper()
             b_cnt = int(ch_entry.get("blockers", 0))
             m_cnt = int(ch_entry.get("majors", 0))
-            if ch_stat in ("NO-GO", "NOT_RUN", "SKIPPED_KEY1_FAIL") or b_cnt > 0 or m_cnt > 0:
+            if ch_stat != "GO" or b_cnt > 0 or m_cnt > 0:
                 failed_prior_channels.add(ch_name)
+
+        for req_ch in routed_required:
+            if req_ch not in seen_prior_channels:
+                failed_prior_channels.add(req_ch)
 
         if not (prior_run.get("channels") or []) and (
             int(prior_run.get("blockers", 0)) > 0
@@ -2697,6 +3719,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--runs-ledger",
+        "--ledger-jsonl",
+        dest="runs_ledger",
         type=Path,
         default=None,
         help="Optional path to .tripsitter/runs.jsonl for --failed-only / --recheck cache lookup.",
@@ -2706,6 +3730,30 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=DEFAULT_MAX_PARAGRAPH_WORDS,
         help="Maximum words per prose paragraph in --audit-doc mode.",
+    )
+    parser.add_argument(
+        "--max-sentence-words",
+        type=int,
+        default=0,
+        help="Maximum words per prose sentence in --audit-doc mode (0 = disabled; backtick code spans count as 1 word).",
+    )
+    parser.add_argument(
+        "--check-glossary",
+        action="store_true",
+        default=False,
+        help="Verify bidirectional glossary table coverage and first-use acronym ordering in --audit-doc mode.",
+    )
+    parser.add_argument(
+        "--glossary-heading-regex",
+        type=str,
+        default=DEFAULT_GLOSSARY_HEADING_REGEX,
+        help="Regex matching glossary/acronym/term-key headings for --check-glossary.",
+    )
+    parser.add_argument(
+        "--sibling-manifest",
+        type=Path,
+        default=None,
+        help="Path to .tripsitter_siblings.yml/.json (auto-discovered at --repo-root if omitted).",
     )
     parser.add_argument(
         "--ignore-glob",
@@ -2765,11 +3813,20 @@ def main(argv: list[str] | None = None) -> int:
         resolved_standards = [
             _resolve_cli_path(sp, repo_root, must_exist=True) for sp in (args.standard or [])
         ]
+        sib_manifest = (
+            _resolve_cli_path(args.sibling_manifest, repo_root, must_exist=True)
+            if args.sibling_manifest is not None
+            else None
+        )
         result = audit_document(
             target,
             repo_root,
             args.max_paragraph_words,
             ignore_globs=args.ignore_glob,
+            check_glossary=bool(args.check_glossary),
+            glossary_heading_regex=args.glossary_heading_regex,
+            max_sentence_words=int(args.max_sentence_words),
+            sibling_manifest_path=sib_manifest,
         )
         if args.extract_nodes:
             result["typed_nodes"] = extract_typed_nodes(
@@ -2823,6 +3880,7 @@ def main(argv: list[str] | None = None) -> int:
                 emit_slices_dir=slices_dir,
                 standard_paths=resolved_standards,
                 ignore_globs=args.ignore_glob,
+                sibling_manifest_path=sib_manifest,
             )
         if args.log_run:
             if has_key2_dispatch_plan and result["ok"]:

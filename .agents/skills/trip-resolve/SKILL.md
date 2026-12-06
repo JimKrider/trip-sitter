@@ -20,13 +20,13 @@ Run this skill after `/trip-check` to work through findings methodically, update
 2. For each `BLOCKER` or `MAJOR` finding that requires a judgment call (e.g., architectural trade-off, scope cut, or model assumption), present the finding concisely with concrete resolution options and wait for human direction.
 3. For purely factual/mechanical defects (broken file path, dual-packed numeric cell, missing acronym expansion), propose the exact correction directly.
 
-### Step 2: Patch Target & Upstream Code/Tests
-1. Apply agreed edits cleanly to `TargetFile`.
+### Step 2: Batch Patch Target & Upstream Code/Tests
+1. Batch all agreed edits cleanly across `TargetFile`, sibling manifests/docs, and any upstream code/tests in one cohesive pass (never drip-feed one-by-one patches between Key 2 runs).
 2. If a finding uncovered a bug in an upstream validator, schema, or script, patch the upstream code and add a regression test rather than papering over it in prose.
 
-### Step 3: Re-Run Key 1 & Seal SHA-256 Ledger Block
+### Step 3: Local Key 1 + Test Gate & Seal SHA-256 Ledger Block
 Resolve `<plugin-root>` (`../../../` relative to this skill; `.` inside `trip-sitter`) and `<target-repo>` (`.` by default):
-1. Re-run deterministic Key 1 verification:
+1. Re-run deterministic Key 1 verification **and** the local test suite (`pytest` or `python3 -m unittest discover -s tests -v`) to `0` errors **before** any Key 2 `--recheck` run:
    ```bash
    python3 <plugin-root>/scripts/grounding_check.py \
      --audit-doc <TargetFile> --repo-root <target-repo>

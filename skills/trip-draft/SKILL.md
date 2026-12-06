@@ -24,12 +24,12 @@ Before citing any file path, script, CLI flag, schema column, or existing pipeli
 Every section of `design_spec.md` must obey:
 1. **Zero LLM Mental Math**: Every calculated metric, ratio, or benchmark specifies its exact deterministic script, query, or reproducible command and primary data source (`As_Of_Date` vintage).
 2. **Zero Stubs**: Ban `TBD`, `TODO`, `FIXME`, and `PLACEHOLDER` tokens; if a decision is unresolved, pause and ask the human before continuing.
-3. **Clean Tables & Concise Prose**: Avoid cramming multiple unrelated numbers into one slash-separated table cell, keep paragraphs concise (`<= 120` words), and follow key tables with `2-4` scannable bold-lead-in takeaways.
-4. **Explicit Ownership, Security & Rollback**: Name the single writer for every persisted store, define trust/auth boundaries, and specify exact verification commands and rollback steps.
+3. **Clean Tables & Concise Prose**: Avoid cramming multiple unrelated numbers into one slash-separated table cell, keep paragraphs concise (`<= 120` words) and sentences crisp (`--max-sentence-words`), define acronyms in a glossary table or on first use, and follow key tables with `2-4` scannable bold-lead-in takeaways.
+4. **Explicit Ownership, Security, CLI Hygiene & Rollback**: Name the single writer for every persisted store, define trust/auth boundaries, use `--flag=val` (never repeated standalone `--flag` tokens) inside `gcloud ... --args`, and specify exact verification commands and rollback steps.
 
 ### Step 3: Section-by-Section Checkpoints
 Draft `design_spec.md` iteratively in logical blocks (Overview & Non-Goals -> Data/Model Contracts & Provenance -> Architecture, Security & Ownership -> Verification & Rollback), pausing briefly after major trade-offs for user alignment.
 
-### Step 4: Self-Run Key 1 Pre-Check & Handoff
-1. Run `python3 <plugin-root>/scripts/grounding_check.py --audit-doc design_spec.md --repo-root <target-repo>` (`../../scripts/grounding_check.py` relative to this skill) and fix any deterministic Key 1 failures immediately.
+### Step 4: Self-Run Key 1 + Local Tests & Handoff
+1. Batch edits cleanly, then run `python3 <plugin-root>/scripts/grounding_check.py --audit-doc design_spec.md --repo-root <target-repo>` (`../../scripts/grounding_check.py` relative to this skill) plus local `pytest` / `unittest` to `0` errors before dispatching Key 2 `/trip-check`.
 2. Hand back the file link and recommend running `/trip-check design_spec.md` to execute the blind 5-channel audit.

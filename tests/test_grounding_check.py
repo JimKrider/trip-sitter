@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -715,6 +716,243 @@ class TestGroundingCheck(unittest.TestCase):
             for fpath, expected_bytes in originals.items():
                 self.assertTrue(fpath.is_file(), f"Zero-wipe violation: missing {fpath}")
                 self.assertEqual(fpath.read_bytes(), expected_bytes)
+
+    def test_ts1_glossary_bidirectional_and_max_sentence_words(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            doc = root / "spec.md"
+            doc.write_text(
+                "# Service Spec\n\n"
+                "## 1. Overview\n"
+                "The `XYZ` service runs `PL-1` through `PL-3` with `JSON` / `JSONL` telemetry "
+                "and `Alpha Tag` rules.\n"
+                "Also `OOR` appears before Distributed Order Routing (`OOR`) is expanded, "
+                "and `MISS` is never defined.\n\n"
+                "Here is a long sentence with `some/very/long/backtick/path/that/counts/as/one/word` "
+                "plus one two three four five six seven eight nine ten eleven twelve.\n\n"
+                "## 2. Acronym & Term Key\n\n"
+                "| Term 1 | Def 1 | Term 2 | Def 2 |\n"
+                "| :--- | :--- | :--- | :--- |\n"
+                "| `XYZ` | Example service | `PL-1 .. PL-3` | Pipeline stages |\n"
+                "| `JSON` / `JSONL` | Interchange formats | `Alpha Tag` | Multi-word tag |\n"
+                "| `UNUSED_TAG` | Never referenced | | |\n",
+                encoding="utf-8",
+            )
+            # Strip backticks around OOR and MISS in prose so they are tested as prose acronyms
+            prose_doc = root / "spec_prose.md"
+            prose_doc.write_text(
+                doc.read_text(encoding="utf-8")
+                .replace("Also `OOR` appears", "Also OOR appears")
+                .replace("and `MISS` is never defined.", "and MISS is never defined."),
+                encoding="utf-8",
+            )
+            res = gc.audit_document(
+                prose_doc,
+                root,
+                check_glossary=True,
+                max_sentence_words=15,
+            )
+            self.assertFalse(res["ok"])
+            joined = "\n".join(res["findings"])
+            self.assertIn("UNUSED_GLOSSARY_TERM", joined)
+            self.assertIn("UNUSED_TAG", joined)
+            self.assertIn("MISSING_GLOSSARY_TERM", joined)
+            self.assertIn("MISS", joined)
+            self.assertIn("OUT_OF_ORDER_ACRONYM", joined)
+            self.assertIn("OOR", joined)
+            self.assertIn("LONG_SENTENCE", joined)
+            # Covered terms must not be flagged as unused
+            self.assertNotIn("`XYZ`", joined)
+            self.assertNotIn("`PL-1 .. PL-3`", joined)
+            self.assertNotIn("`Alpha Tag`", joined)
+
+            # Clean doc with backtick span counted as 1 word passes with max_sentence_words=18
+            clean_doc = root / "clean.md"
+            clean_doc.write_text(
+                "# Clean Spec\n\n"
+                "The `XYZ` service uses `https://example.com/a/b/c/d/e/f/g` and `JSON` output.\n\n"
+                "## Glossary\n\n"
+                "| Term | Definition |\n"
+                "| :--- | :--- |\n"
+                "| `XYZ` | Example service |\n",
+                encoding="utf-8",
+            )
+            clean_res = gc.audit_document(
+                clean_doc,
+                root,
+                check_glossary=True,
+                max_sentence_words=18,
+            )
+            self.assertTrue(clean_res["ok"], f"Unexpected findings: {clean_res['findings']}")
+
+    def test_ts2_python_ast_lexical_scope_checker(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Valid Python with future annotations, comprehensions, class/method, except
+            good_py = root / "good.py"
+            good_py.write_text(
+                "from __future__ import annotations\n"
+                "import os\n\n"
+                "class Box:\n"
+                "    cls_val = 10\n"
+                "    def method(self, items: list[FutureType]) -> CustomRet:\n"
+                "        vals = [x + 1 for x in items if x > 0]\n"
+                "        try:\n"
+                "            return os.path.join('a', str(len(vals)))\n"
+                "        except OSError as err:\n"
+                "            return str(err)\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(gc.check_python_lexical_scope(good_py), [])
+
+            # Invalid Python: unbound name + class-body leakage into method
+            bad_py = root / "bad.py"
+            bad_py.write_text(
+                "class Broken:\n"
+                "    cls_only = 42\n"
+                "    def method(self):\n"
+                "        return cls_only + missing_var\n",
+                encoding="utf-8",
+            )
+            bad_findings = gc.check_python_lexical_scope(bad_py)
+            bad_names = {f["name"] for f in bad_findings}
+            self.assertIn("cls_only", bad_names)
+            self.assertIn("missing_var", bad_names)
+
+            # Star import skips cleanly
+            star_py = root / "star.py"
+            star_py.write_text("from math import *\nx = sin(1)\n", encoding="utf-8")
+            self.assertEqual(gc.check_python_lexical_scope(star_py), [])
+
+            # --audit-doc automatically checks referenced .py files
+            doc = root / "doc.md"
+            doc.write_text("# Doc\n\nSee `bad.py` for details.\n", encoding="utf-8")
+            audit_res = gc.audit_document(doc, root)
+            self.assertFalse(audit_res["ok"])
+            self.assertTrue(any("UNBOUND_PYTHON_NAME" in f for f in audit_res["findings"]))
+
+    def test_ts3_sibling_manifest_and_unified_recheck_ledger(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / ".tripsitter_siblings.yml"
+            manifest.write_text(
+                "groups:\n"
+                "  - name: release-docs\n"
+                "    files:\n"
+                "      - doc_a.md\n"
+                "      - doc_b.md\n"
+                "    forbidden_stale_patterns:\n"
+                r'      - "v0\.1\.0"' + "\n",
+                encoding="utf-8",
+            )
+            doc_a = root / "doc_a.md"
+            doc_b = root / "doc_b.md"
+            doc_a.write_text("# Doc A\n\n## 1. Overview\nCurrent version is v0.4.0.\n", encoding="utf-8")
+            doc_b.write_text("# Doc B\n\nStill on v0.1.0 here.\n", encoding="utf-8")
+
+            res = gc.audit_document(doc_a, root)
+            self.assertFalse(res["ok"])
+            self.assertTrue(res["has_sibling_changes"])
+            self.assertTrue(any("STALE_SIBLING_CLAIM" in f for f in res["findings"]))
+
+            # Plan with TRIP_SITTER_RUNS_JSONL and NOT_RUN channel retry
+            custom_ledger = root / "custom_runs.jsonl"
+            sec_hashes = gc.compute_section_hashes(doc_a.read_text(encoding="utf-8"))
+            custom_ledger.write_text(
+                json.dumps(
+                    {
+                        "run_id": "TS-TEST-001",
+                        "target_doc": "doc_a.md",
+                        "doc_sha256": gc.sha256_bytes(doc_a.read_bytes()),
+                        "final_verdict": "HALLUCINATING -- NO-GO",
+                        "section_hashes": sec_hashes,
+                        "channels": [
+                            {"channel": "DOCS", "status": "GO", "blockers": 0, "majors": 0},
+                            {"channel": "SYNC", "status": "NOT_RUN", "blockers": 0, "majors": 0},
+                        ],
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            old_env = os.environ.get("TRIP_SITTER_RUNS_JSONL")
+            os.environ["TRIP_SITTER_RUNS_JSONL"] = str(custom_ledger)
+            try:
+                plan = gc.plan_channels_and_slices(
+                    doc_a,
+                    root,
+                    key1_ok=True,
+                    failed_only=True,
+                )
+            finally:
+                if old_env is None:
+                    os.environ.pop("TRIP_SITTER_RUNS_JSONL", None)
+                else:
+                    os.environ["TRIP_SITTER_RUNS_JSONL"] = old_env
+
+            self.assertEqual(plan["decisions"]["DOCS"]["status"], "SKIPPED_CLEAN_CACHE")
+            self.assertEqual(plan["decisions"]["SYNC"]["status"], "REQUIRED")
+
+    def test_ts3_sibling_manifest_scope_exempt_list(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root / ".tripsitter_siblings.yml"
+            manifest.write_text(
+                "sibling_groups:\n"
+                "  core_docs:\n"
+                "    files:\n"
+                "      - doc_a.md\n"
+                "      - docs/historical_note.md\n"
+                "      - doc_c.md\n"
+                "forbidden_stale_patterns:\n"
+                "  - pattern: \"legacy-flag\"\n"
+                "    scope_exempt:\n"
+                "      - docs/historical_note.md\n",
+                encoding="utf-8",
+            )
+            (root / "docs").mkdir()
+            (root / "doc_a.md").write_text("# Doc A\n\nClean.\n", encoding="utf-8")
+            (root / "docs" / "historical_note.md").write_text("# Note\n\nMentions legacy-flag in history.\n", encoding="utf-8")
+            (root / "doc_c.md").write_text("# Doc C\n\nClean.\n", encoding="utf-8")
+
+            # docs/historical_note.md is scope_exempt -> zero STALE_SIBLING_CLAIM
+            res_ok = gc.audit_document(root / "doc_a.md", root)
+            self.assertTrue(res_ok["ok"], f"Unexpected findings: {res_ok['findings']}")
+            self.assertFalse(res_ok["has_sibling_changes"])
+
+            # Non-exempt sibling doc_c.md with legacy-flag -> triggers STALE_SIBLING_CLAIM
+            (root / "doc_c.md").write_text("# Doc C\n\nStill uses legacy-flag.\n", encoding="utf-8")
+            res_fail = gc.audit_document(root / "doc_a.md", root)
+            self.assertFalse(res_fail["ok"])
+            self.assertTrue(res_fail["has_sibling_changes"])
+            self.assertTrue(any("doc_c.md" in f for f in res_fail["findings"]))
+            self.assertFalse(any("historical_note.md" in f for f in res_fail["findings"]))
+
+    def test_ts4_duplicate_gcloud_args_flag_detection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bad_doc = root / "deploy.md"
+            bad_doc.write_text(
+                "# Deploy\n\n"
+                "```bash\n"
+                "gcloud run jobs update my-job --args=\"--env,FOO=1,--env,BAR=2\"\n"
+                "```\n",
+                encoding="utf-8",
+            )
+            res = gc.audit_document(bad_doc, root)
+            self.assertFalse(res["ok"])
+            self.assertTrue(any("DUPLICATE_GCLOUD_ARGS_FLAG" in f for f in res["findings"]))
+
+            good_doc = root / "deploy_ok.md"
+            good_doc.write_text(
+                "# Deploy\n\n"
+                "```bash\n"
+                "gcloud run jobs update my-job --args=\"--env=FOO=1,--env=BAR=2\"\n"
+                "```\n",
+                encoding="utf-8",
+            )
+            good_res = gc.audit_document(good_doc, root)
+            self.assertTrue(good_res["ok"], f"Unexpected findings: {good_res['findings']}")
 
 
 if __name__ == "__main__":

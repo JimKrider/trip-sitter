@@ -1,11 +1,11 @@
 <!-- TRIP-SITTER-SYNC
 source_path: skills/trip-resolve/SKILL.md
-source_sha256: 5f1209238be05a3c093b274d89f00dee369797e7e3174cec675f8a27d1418df0
+source_sha256: f72066d65e626ba49d6ad9add1233997818357f90d72af027eb392fdfebfe7dc
 github_blob_url: https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-resolve/SKILL.md
 github_raw_url: https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-resolve/SKILL.md
 sync_manifest_url: https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md
 -->
-> **GitHub Source**: [skills/trip-resolve/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-resolve/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-resolve/SKILL.md) | **Source SHA-256**: `5f1209238be05a3c` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
+> **GitHub Source**: [skills/trip-resolve/SKILL.md](https://github.com/JimKrider/trip-sitter/blob/main/skills/trip-resolve/SKILL.md) | **Raw**: [raw](https://raw.githubusercontent.com/JimKrider/trip-sitter/main/skills/trip-resolve/SKILL.md) | **Source SHA-256**: `f72066d65e626ba4` | **Sync Index**: [SYNC_MANIFEST.md](https://github.com/JimKrider/trip-sitter/blob/main/gemini-sync/SYNC_MANIFEST.md)
 
 ---
 name: trip-resolve
@@ -29,13 +29,13 @@ Run this skill after `/trip-check` to work through findings methodically, update
 2. For each `BLOCKER` or `MAJOR` finding that requires a judgment call (e.g., architectural trade-off, scope cut, or model assumption), present the finding concisely with concrete resolution options and wait for human direction.
 3. For purely factual/mechanical defects (broken file path, dual-packed numeric cell, missing acronym expansion), propose the exact correction directly.
 
-### Step 2: Patch Target & Upstream Code/Tests
-1. Apply agreed edits cleanly to `TargetFile`.
+### Step 2: Batch Patch Target & Upstream Code/Tests
+1. Batch all agreed edits cleanly across `TargetFile`, sibling manifests/docs, and any upstream code/tests in one cohesive pass (never drip-feed one-by-one patches between Key 2 runs).
 2. If a finding uncovered a bug in an upstream validator, schema, or script, patch the upstream code and add a regression test rather than papering over it in prose.
 
-### Step 3: Re-Run Key 1 & Seal SHA-256 Ledger Block
+### Step 3: Local Key 1 + Test Gate & Seal SHA-256 Ledger Block
 Resolve `<plugin-root>` (`../../` relative to this skill; `.` inside `trip-sitter`) and `<target-repo>` (`.` by default):
-1. Re-run deterministic Key 1 verification:
+1. Re-run deterministic Key 1 verification **and** the local test suite (`pytest` or `python3 -m unittest discover -s tests -v`) to `0` errors **before** any Key 2 `--recheck` run:
    ```bash
    python3 <plugin-root>/scripts/grounding_check.py \
      --audit-doc <TargetFile> --repo-root <target-repo>

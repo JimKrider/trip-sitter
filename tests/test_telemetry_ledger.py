@@ -457,6 +457,15 @@ class TestTelemetryLedger(unittest.TestCase):
                     sync_sheet=False,
                 )
 
+    def test_trip_sitter_runs_jsonl_env_override(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cfg = ledger.resolve_telemetry_config(
+                repo_root=root,
+                env={"TRIP_SITTER_RUNS_JSONL": "custom/runs.jsonl"},
+            )
+            self.assertEqual(Path(cfg["jsonl_ledger"]), (root / "custom/runs.jsonl").resolve())
+
 
 if __name__ == "__main__":
     unittest.main()
